@@ -34,12 +34,13 @@ export function firstIssueMessage(error: z.ZodError): string {
 export type ActionResult = { ok: true } | { ok: false; error: string };
 
 /** A Berlin calendar day as forms post it ("YYYY-MM-DD"). */
-export const berlinDaySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Bitte wähle ein Datum.");
+export const berlinDaySchema = z.iso.date({ error: "Bitte wähle ein Datum." });
 
 /** A clock time as `<input type="time">` posts it ("HH:mm"). */
-export const clockTimeSchema = z
-  .string()
-  .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Bitte gib eine gültige Uhrzeit an.");
+export const clockTimeSchema = z.iso.time({
+  precision: -1,
+  error: "Bitte gib eine gültige Uhrzeit an.",
+});
 
 /** An empty form field ("" from an optional hidden input) as undefined. */
 export const optionalIdSchema = z.preprocess((value) => value || undefined, idSchema.optional());

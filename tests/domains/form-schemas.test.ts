@@ -66,4 +66,13 @@ describe("form schemas read what the forms post", () => {
       }).success,
     ).toBe(false);
   });
+
+  it("rejects days that don't exist instead of throwing or rolling over", () => {
+    for (const day of ["2026-13-01", "2026-02-30"]) {
+      expect(
+        eventFormSchema.safeParse({ name: "x", description: "", startDay: day, endDay: day })
+          .success,
+      ).toBe(false);
+    }
+  });
 });
