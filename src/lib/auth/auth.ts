@@ -148,6 +148,9 @@ export const auth = betterAuth({
     // Returned with every session; input: false keeps sign-up from setting it.
     additionalFields: {
       role: { type: "string", required: false, input: false },
+      // Overrides the built-in field: the column stays nullable, but Better Auth's session
+      // cookie cache rejects a null name (and then reads the database on every request).
+      name: { type: "string", required: false, transform: { output: (name) => name ?? "" } },
     },
   },
   // Shared counters, so the magic-link limit holds across server instances.
