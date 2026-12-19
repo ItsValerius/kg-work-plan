@@ -25,6 +25,8 @@ function addHours(time: string, hours: number) {
   return `${String(Math.min(23, h + hours)).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
 }
 
+const SAVE_FAILED = "Die Schicht konnte nicht gespeichert werden. Bitte versuch es noch einmal.";
+
 /** Inline row for adding a shift: name, start and end on the event's day. */
 export function QuickAddShift({
   eventId,
@@ -37,10 +39,14 @@ export function QuickAddShift({
   const form = useForm({
     defaultValues: { name: "", start: suggestedStart, end: addHours(suggestedStart, 3) },
   });
-  // The server action is the form's `action` (see EventForm); this wrapper adds the toast.
+  // Calls the server action (see EventForm), adds the toast and keeps a failed request's
+  // message in the row.
   const [state, formAction, pending] = useActionState(
     async (prev: ActionResult | null, formData: FormData) => {
-      const result = await quickAddShift(prev, formData);
+      const result = await quickAddShift(prev, formData).catch((): ActionResult => ({
+        ok: false,
+        error: SAVE_FAILED,
+      }));
       if (result.ok) {
         toast.success(`Schicht „${String(formData.get("name")).trim()}“ angelegt.`);
         form.reset();

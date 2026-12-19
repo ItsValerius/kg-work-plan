@@ -6,6 +6,23 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { unstable_rethrow } from "next/navigation";
+
+/**
+ * A form's server action that shows `error` when the request fails (a dropped connection
+ * rejects it) instead of replacing the page with the error page. The redirect after a
+ * successful save also rejects on the client and must pass through.
+ */
+export function orSaveFailed<State extends { error: string | null }>(
+  action: (prev: State, formData: FormData) => Promise<State>,
+  error: string,
+) {
+  return (prev: State, formData: FormData) =>
+    action(prev, formData).catch((reason: unknown): State => {
+      unstable_rethrow(reason);
+      return { ...prev, error };
+    });
+}
 
 /** Errors show once a field was left (validators run on blur); the server checks everything again. */
 export function isInvalid(field: AnyFieldApi) {

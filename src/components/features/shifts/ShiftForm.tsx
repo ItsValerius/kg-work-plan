@@ -2,13 +2,18 @@
 
 import { useForm } from "@tanstack/react-form";
 import { useActionState } from "react";
-import { FormErrorAlert, SaveButton, TextField } from "@/components/shared/forms";
+import { FormErrorAlert, orSaveFailed, SaveButton, TextField } from "@/components/shared/forms";
 import { DatePicker } from "@/components/ui/date-picker";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { type Shift, shiftNameSchema } from "@/domains/shifts/types";
 import { fromBerlin, toBerlinInputParts } from "@/lib/datetime";
 import { clockTimeSchema, initialFormState } from "@/lib/validation";
 import { saveShift } from "@/server/actions/shifts";
+
+const save = orSaveFailed(
+  saveShift,
+  "Die Schicht konnte nicht gespeichert werden. Bitte versuch es noch einmal.",
+);
 
 /**
  * Create or edit a shift. Posts the Berlin day and clock times as shown; the server places an
@@ -27,7 +32,7 @@ export function ShiftForm({
   eventEnd: Date;
   shift: Shift | null | undefined;
 }) {
-  const [state, formAction, pending] = useActionState(saveShift, initialFormState);
+  const [state, formAction, pending] = useActionState(save, initialFormState);
   const start = toBerlinInputParts(shift?.startTime ?? eventStart);
   const form = useForm({
     defaultValues: {

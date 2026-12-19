@@ -20,6 +20,8 @@ interface QuickAddTaskProps {
   shiftStart: string;
 }
 
+const SAVE_FAILED = "Die Aufgabe konnte nicht gespeichert werden. Bitte versuch es noch einmal.";
+
 /**
  * Organizer-only row at the end of a shift: name, start and headcount in one line,
  * so a whole shift can be filled with tasks without leaving the work plan.
@@ -31,11 +33,14 @@ export function QuickAddTask({ eventId, shiftId, shiftDay, shiftStart }: QuickAd
   const form = useForm({
     defaultValues: { name: "", start: shiftStart, requiredParticipants: "2" },
   });
-  // The server action is the form's `action` (see EventForm); this wrapper adds the toast and
-  // gets the row ready for the next task.
+  // Calls the server action (see EventForm), adds the toast, keeps a failed request's message
+  // and gets the row ready for the next task.
   const [state, formAction, pending] = useActionState(
     async (prev: ActionResult | null, formData: FormData) => {
-      const result = await quickAddTask(prev, formData);
+      const result = await quickAddTask(prev, formData).catch((): ActionResult => ({
+        ok: false,
+        error: SAVE_FAILED,
+      }));
       if (result.ok) {
         toast.success(`Aufgabe „${String(formData.get("name")).trim()}“ angelegt.`);
         form.reset();

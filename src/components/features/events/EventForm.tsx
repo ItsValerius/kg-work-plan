@@ -2,7 +2,7 @@
 
 import { useForm } from "@tanstack/react-form";
 import { useActionState } from "react";
-import { FormErrorAlert, SaveButton, TextField } from "@/components/shared/forms";
+import { FormErrorAlert, orSaveFailed, SaveButton, TextField } from "@/components/shared/forms";
 import { DatePicker } from "@/components/ui/date-picker";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import type { Event } from "@/domains/events/types";
@@ -17,13 +17,18 @@ import {
 import { initialFormState } from "@/lib/validation";
 import { saveEvent } from "@/server/actions/events";
 
+const save = orSaveFailed(
+  saveEvent,
+  "Die Veranstaltung konnte nicht gespeichert werden. Bitte versuch es noch einmal.",
+);
+
 /**
- * Create or edit an event. The server action is the form's `action`, so a submit before
- * hydration is replayed (or posted natively) instead of reloading the page. Days are posted
- * as Berlin "YYYY-MM-DD"; the date pickers write them into hidden inputs.
+ * Create or edit an event. The form's `action` calls the server action, so a submit before
+ * hydration is replayed once React loads instead of reloading the page. Days are posted as
+ * Berlin "YYYY-MM-DD"; the date pickers write them into hidden inputs.
  */
 export function EventForm({ event }: { event: Event | null | undefined }) {
-  const [state, formAction, pending] = useActionState(saveEvent, initialFormState);
+  const [state, formAction, pending] = useActionState(save, initialFormState);
   const today = berlinToday();
   const form = useForm({
     defaultValues: {

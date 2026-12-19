@@ -2,12 +2,17 @@
 
 import { useForm } from "@tanstack/react-form";
 import { useActionState } from "react";
-import { FormErrorAlert, SaveButton, TextField } from "@/components/shared/forms";
+import { FormErrorAlert, orSaveFailed, SaveButton, TextField } from "@/components/shared/forms";
 import { FieldGroup } from "@/components/ui/field";
 import { requiredParticipantsSchema, type Task, taskNameSchema } from "@/domains/tasks/types";
 import { toBerlinInputParts } from "@/lib/datetime";
 import { clockTimeSchema, initialFormState } from "@/lib/validation";
 import { saveTask } from "@/server/actions/tasks";
+
+const save = orSaveFailed(
+  saveTask,
+  "Die Aufgabe konnte nicht gespeichert werden. Bitte versuch es noch einmal.",
+);
 
 /**
  * Create or edit a task. The start is posted as a clock time and placed on the shift's day
@@ -24,7 +29,7 @@ export function TaskForm({
   shiftStart: Date;
   task: Task | null | undefined;
 }) {
-  const [state, formAction, pending] = useActionState(saveTask, initialFormState);
+  const [state, formAction, pending] = useActionState(save, initialFormState);
   const form = useForm({
     defaultValues: {
       name: task?.name ?? "",
