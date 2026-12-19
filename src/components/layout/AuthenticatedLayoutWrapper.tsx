@@ -1,12 +1,10 @@
 import Footer from "@/components/layout/Footer";
-import ErrorBoundary from "@/components/layout/ErrorBoundary";
 import NavigationBar from "@/components/shared/navigation/NavigationBar";
 import { ReactNode } from "react";
 
 interface AuthenticatedLayoutWrapperProps {
   children: ReactNode;
   showLogoOnly?: boolean;
-  wrapInErrorBoundary?: boolean;
 }
 
 /**
@@ -17,14 +15,11 @@ interface AuthenticatedLayoutWrapperProps {
 export function AuthenticatedLayoutWrapper({
   children,
   showLogoOnly = false,
-  wrapInErrorBoundary = false,
 }: AuthenticatedLayoutWrapperProps) {
   return (
     <div className="flex min-h-screen flex-col">
       <NavigationBar showLogoOnly={showLogoOnly} />
-      <div className={showLogoOnly ? "flex flex-1 items-center" : "flex-1"}>
-        {wrapInErrorBoundary ? <ErrorBoundary>{children}</ErrorBoundary> : children}
-      </div>
+      <div className={showLogoOnly ? "flex flex-1 items-center" : "flex-1"}>{children}</div>
       <Footer />
     </div>
   );

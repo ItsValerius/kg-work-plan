@@ -1,7 +1,7 @@
 ---
 version: 1
 slug: "src-app-dashboard-page-tsx"
-primary_target: "src/app/organisation/page.tsx"
+primary_target: "src/app/(app)/organisation/page.tsx"
 related_targets: ["src/components/features/dashboard/DashboardTabs.tsx"]
 ---
 
