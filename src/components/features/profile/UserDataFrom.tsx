@@ -9,33 +9,33 @@ import { Input } from "@/components/ui/input";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { userUpdateSchema } from "@/domains/users/types";
-import { type ProfileState, updateProfile } from "@/server/actions/users";
+import { updateProfile } from "@/server/actions/users";
+import type { ActionResult } from "@/lib/validation";
 
 /** Null while the visitor is signed out; the page redirects them. */
 type ProfileUser = Promise<{ id: string; name: string } | null>;
 
-const initialState: ProfileState = { ok: null, error: null, name: null };
 const SAVE_FAILED = "Dein Profil konnte nicht gespeichert werden. Bitte versuch es noch einmal.";
 const HINT = "Dein Name auf der Website. Lass das Feld leer, wenn er nicht angezeigt werden soll.";
 
 /**
- * The server action is the form's `action`, so a tap before hydration is replayed once React
- * loads (or posted natively without JS) instead of being lost. The label, hint and button are
- * part of the page's static shell; only the name input waits for the session.
+ * The form's `action` calls the server action, so a tap before hydration is replayed once
+ * React loads instead of being lost. The label, hint and button are part of the page's static
+ * shell; only the name input waits for the session.
  */
 export function UserDataForm({ user }: { user: ProfileUser }) {
-  // The server action is still the form's `action`; this wrapper only adds the toasts.
+  // Wraps the server action to add the toasts and catch a failed request.
   const [state, formAction, pending] = useActionState(
-    async (prev: ProfileState, formData: FormData) => {
-      const result = await updateProfile(prev, formData).catch((): ProfileState => ({
+    async (prev: ActionResult | null, formData: FormData) => {
+      const result = await updateProfile(prev, formData).catch((): ActionResult => ({
         ok: false,
         error: SAVE_FAILED,
-        name: prev.name,
       }));
       if (result.ok) {
+        const name = String(formData.get("name")).trim();
         toast.success("Name erfolgreich aktualisiert", {
-          description: result.name
-            ? `Dein Name wurde auf "${result.name}" geändert.`
+          description: name
+            ? `Dein Name wurde auf "${name}" geändert.`
             : "Dein Name wird nicht mehr angezeigt.",
         });
       } else if (result.error) {
@@ -43,7 +43,7 @@ export function UserDataForm({ user }: { user: ProfileUser }) {
       }
       return result;
     },
-    initialState,
+    null,
   );
   // The saved name arrives with the session, so the field sets its own default (below);
   // an empty form default would win over it.
@@ -51,7 +51,7 @@ export function UserDataForm({ user }: { user: ProfileUser }) {
 
   return (
     <form action={formAction} className="flex flex-col gap-8">
-      <FormErrorAlert error={state.error} />
+      <FormErrorAlert error={state?.ok === false ? state.error : null} />
       <FieldGroup>
         <Suspense fallback={<NameField disabled />}>
           <LoadedName user={user}>

@@ -34,32 +34,28 @@ export async function removeUserFromTask(taskId: string): Promise<ActionResult> 
   return { ok: true };
 }
 
-export type ProfileState = { ok: boolean | null; error: string | null; name: string | null };
-
 /**
  * Saves the visitor's own display name; an empty name hides it ("Ohne Namen").
  * Takes the form's FormData (useActionState), so it also works before the page hydrates.
- * Returns the submitted name so the field keeps it when saving fails.
  */
 export async function updateProfile(
-  _prev: ProfileState,
+  _prev: ActionResult | null,
   formData: FormData,
-): Promise<ProfileState> {
-  const raw = formData.get("name");
-  const name = typeof raw === "string" ? raw : null;
+): Promise<ActionResult> {
   let userId: string;
   try {
     userId = await getAuthenticatedUserId();
   } catch {
-    return { ok: false, error: "Bitte melde dich zuerst an.", name };
+    return { ok: false, error: "Bitte melde dich zuerst an." };
   }
+  const name = formData.get("name");
   if (name === null) {
     // The field was still loading when the form was sent.
-    return { ok: false, error: "Bitte warte kurz, bis dein Name geladen ist.", name };
+    return { ok: false, error: "Bitte warte kurz, bis dein Name geladen ist." };
   }
   const parsed = userUpdateSchema.safeParse({ name });
   if (!parsed.success) {
-    return { ok: false, error: firstIssueMessage(parsed.error), name };
+    return { ok: false, error: firstIssueMessage(parsed.error) };
   }
 
   try {
@@ -68,9 +64,8 @@ export async function updateProfile(
     return {
       ok: false,
       error: "Dein Profil konnte nicht gespeichert werden. Bitte versuch es noch einmal.",
-      name,
     };
   }
   updateTag(WORKPLAN_TAG);
-  return { ok: true, error: null, name: parsed.data.name };
+  return { ok: true };
 }
