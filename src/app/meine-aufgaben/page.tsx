@@ -8,7 +8,7 @@ import { getUserTasks, type UserTask } from "@/domains/tasks/queries";
 import { getAuthenticatedUser } from "@/lib/auth/utils";
 import { formatShortDate, formatTime } from "@/lib/datetime";
 import { isUpcomingTask } from "@/domains/tasks/upcoming";
-import { cn } from "@/lib/utils";
+import { cn } from "cn";
 import { ChevronRight } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";

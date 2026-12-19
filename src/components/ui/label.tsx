@@ -1,6 +1,6 @@
 import * as React from "react";
 
-import { cn } from "@/lib/utils";
+import { cn } from "cn";
 
 // Base UI has no Label primitive; a native <label> does the same job.
 // select-none replaces Radix's "no text selection on double click" behavior.

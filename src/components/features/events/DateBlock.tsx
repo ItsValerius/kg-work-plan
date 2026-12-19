@@ -1,5 +1,5 @@
 import { getDateParts } from "@/lib/datetime";
-import { cn } from "@/lib/utils";
+import { cn } from "cn";
 
 interface DateBlockProps {
   date: Date;

@@ -20,7 +20,7 @@ import {
 } from "@/domains/events/queries";
 import { requireAdminUserId } from "@/lib/auth/utils";
 import { formatShortDate } from "@/lib/datetime";
-import { cn } from "@/lib/utils";
+import { cn } from "cn";
 import { ArrowLeft, ArrowUpRight, Bot, Pencil, Plus, Users } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";

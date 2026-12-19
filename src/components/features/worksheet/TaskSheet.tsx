@@ -1,7 +1,7 @@
 import type { EventWorkPlan } from "@/domains/events/queries";
 import { taskSpots } from "@/domains/tasks/spots";
 import { formatTime } from "@/lib/datetime";
-import { cn } from "@/lib/utils";
+import { cn } from "cn";
 import Link from "next/link";
 import { ClaimLine } from "./ClaimLine";
 

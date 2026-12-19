@@ -1,5 +1,5 @@
 import { DateBlock } from "@/components/features/events/DateBlock";
-import { cn } from "@/lib/utils";
+import { cn } from "cn";
 import Link from "next/link";
 
 export interface RailEvent {
