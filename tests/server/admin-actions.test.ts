@@ -11,6 +11,7 @@ vi.mock("@/lib/auth/utils", () => ({
   },
 }));
 vi.mock("next/cache", () => ({ updateTag: vi.fn() }));
+vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
 
 const domain = {
   createOrUpdateEvent: vi.fn(async () => ({ id: "event-1" })),
@@ -42,20 +43,47 @@ const participants = await import("@/server/actions/participants");
 
 const start = new Date("2026-11-11T17:00:00Z");
 const end = new Date("2026-11-11T21:00:00Z");
-const event = { name: "Biwak", description: "", startDate: start, endDate: end };
-const shift = { eventId: "event-1", name: "Aufbau", startTime: start, endTime: end };
-const task = { shiftId: "shift-1", name: "Theke", startTime: start, requiredParticipants: 2 };
+
+/** What a form posts: every field a string. */
+const formData = (fields: Record<string, string>) => {
+  const data = new FormData();
+  for (const [key, value] of Object.entries(fields)) data.set(key, value);
+  return data;
+};
+const noState = { error: null };
+const eventForm = formData({
+  name: "Biwak",
+  description: "",
+  startDay: "2026-11-11",
+  endDay: "2026-11-11",
+});
+const shiftForm = formData({
+  eventId: "event-1",
+  name: "Aufbau",
+  day: "2026-11-11",
+  start: "18:00",
+  end: "22:00",
+});
+const taskForm = formData({
+  eventId: "event-1",
+  shiftId: "shift-1",
+  shiftStart: start.toISOString(),
+  name: "Theke",
+  description: "",
+  start: "18:00",
+  requiredParticipants: "2",
+});
 
 const adminActions: [string, () => Promise<unknown>][] = [
-  ["saveEvent", () => events.saveEvent(event)],
+  ["saveEvent", () => events.saveEvent(noState, eventForm)],
   ["deleteEvent", () => events.deleteEvent("event-1")],
   ["duplicateEvent", () => events.duplicateEvent("event-1", "Kopie", start, end)],
   ["deleteShift", () => events.deleteShift("shift-1")],
   ["deleteTask", () => events.deleteTask("task-1")],
-  ["saveShift", () => shifts.saveShift(shift)],
-  ["quickAddShift", () => shifts.quickAddShift(shift)],
-  ["saveTask", () => tasks.saveTask({ ...task, description: "" })],
-  ["quickAddTask", () => tasks.quickAddTask(task)],
+  ["saveShift", () => shifts.saveShift(noState, shiftForm)],
+  ["quickAddShift", () => shifts.quickAddShift(null, shiftForm)],
+  ["saveTask", () => tasks.saveTask(noState, taskForm)],
+  ["quickAddTask", () => tasks.quickAddTask(null, taskForm)],
   ["removeUserFromTaskAction", () => participants.removeUserFromTaskAction(["p-1"])],
 ];
 const reachedDomain = () => Object.values(domain).some((fn) => fn.mock.calls.length > 0);
@@ -66,7 +94,8 @@ describe("admin-only server actions", () => {
   it.each(adminActions)("%s refuses signed-in helpers", async (_name, run) => {
     isAdmin.mockReturnValue(false);
     const result = await run().catch((error: unknown) => error);
-    expect(result instanceof Error || (result as { ok?: boolean }).ok === false).toBe(true);
+    const refused = result as { ok?: boolean; error?: string | null };
+    expect(result instanceof Error || refused.ok === false || !!refused.error).toBe(true);
     expect(reachedDomain()).toBe(false);
   });
 

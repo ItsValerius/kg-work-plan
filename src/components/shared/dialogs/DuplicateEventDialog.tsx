@@ -10,16 +10,8 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import {
-  Form,
-  FormControl,
-  FormDescription,
-  FormField,
-  FormItem,
-  FormLabel,
-  FormMessage,
-} from "@/components/ui/form";
-import { Input } from "@/components/ui/input";
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { isInvalid, TextField } from "@/components/shared/forms";
 import { DatePicker } from "@/components/ui/date-picker";
 import {
   berlinDaysBetween,
@@ -27,10 +19,9 @@ import {
   moveByBerlinDays,
   toBerlinInputParts,
 } from "@/lib/datetime";
-import { zodResolver } from "@hookform/resolvers/zod";
 import { Loader2 } from "lucide-react";
 import { useMemo, useState } from "react";
-import { useForm, useWatch } from "react-hook-form";
+import { useForm } from "@tanstack/react-form";
 import { z } from "zod";
 import { duplicateEvent } from "@/server/actions/events";
 import { useRouter } from "next/navigation";
@@ -53,8 +44,6 @@ const duplicateSchema = z
     path: ["endDate"],
   });
 
-type DuplicateFormValues = z.infer<typeof duplicateSchema>;
-
 export function DuplicateEventDialog({
   eventId,
   defaultName,
@@ -69,7 +58,6 @@ export function DuplicateEventDialog({
   trigger: React.ReactElement;
 }) {
   const [open, setOpen] = useState(false);
-  const [loading, setLoading] = useState(false);
   const router = useRouter();
 
   // Same calendar day next year (29 Feb becomes 1 Mar), at the same Berlin time.
@@ -85,41 +73,30 @@ export function DuplicateEventDialog({
     return { startDate: nextYear(defaultStartDate), endDate: nextYear(defaultEndDate) };
   }, [defaultStartDate, defaultEndDate]);
 
-  const form = useForm<DuplicateFormValues>({
-    resolver: zodResolver(duplicateSchema),
-    defaultValues: {
-      name: defaultName,
-      ...defaultDates,
+  const form = useForm({
+    defaultValues: { name: defaultName, ...defaultDates },
+    validators: { onSubmit: duplicateSchema },
+    onSubmit: async ({ value }) => {
+      const result = await duplicateEvent(
+        eventId,
+        value.name,
+        value.startDate,
+        value.endDate,
+      ).catch(() => ({ ok: false as const, error: "Fehler beim Duplizieren der Veranstaltung" }));
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success("Veranstaltung wurde erfolgreich dupliziert");
+      setOpen(false);
+      // Open the copy, which usually needs adjusting next.
+      router.push(`/organisation?event=${result.id}&ansicht=planen`);
     },
   });
-  const startDate = useWatch({ control: form.control, name: "startDate" });
-
-  async function onSubmit(values: DuplicateFormValues) {
-    setLoading(true);
-    const result = await duplicateEvent(
-      eventId,
-      values.name,
-      values.startDate,
-      values.endDate,
-    ).catch(() => ({ ok: false as const, error: "Fehler beim Duplizieren der Veranstaltung" }));
-    if (!result.ok) {
-      toast.error(result.error);
-      setLoading(false);
-      return;
-    }
-    toast.success("Veranstaltung wurde erfolgreich dupliziert");
-    setOpen(false);
-    // Open the copy, which usually needs adjusting next.
-    router.push(`/organisation?event=${result.id}&ansicht=planen`);
-  }
 
   const handleOpenChange = (newOpen: boolean) => {
     setOpen(newOpen);
-    setLoading(false);
-    form.reset({
-      name: defaultName,
-      ...defaultDates,
-    });
+    form.reset();
   };
 
   return (
@@ -132,86 +109,89 @@ export function DuplicateEventDialog({
             Gib den Namen und die Daten für die neue Veranstaltung ein.
           </DialogDescription>
         </DialogHeader>
-        <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-            <FormField
-              control={form.control}
-              name="name"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Veranstaltungsname</FormLabel>
-                  <FormControl>
-                    <Input placeholder="Biwak..." {...field} />
-                  </FormControl>
-                  <FormDescription>Der Name der neuen Veranstaltung.</FormDescription>
-                  <FormMessage />
-                </FormItem>
+        {/* Opens only after a click, so the page has hydrated: a client submit is enough. */}
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            void form.handleSubmit();
+          }}
+          className="flex flex-col gap-4"
+        >
+          <FieldGroup>
+            <form.Field name="name">
+              {(field) => (
+                <TextField
+                  field={field}
+                  label="Veranstaltungsname"
+                  description="Der Name der neuen Veranstaltung."
+                  placeholder="Biwak..."
+                />
               )}
-            />
-            <FormField
-              control={form.control}
-              name="startDate"
-              render={({ field }) => (
-                <FormItem className="flex flex-col">
-                  <FormLabel>Startdatum</FormLabel>
-                  <FormControl>
-                    <DatePicker
-                      value={field.value}
-                      onChange={(date) => {
-                        // A moved start takes the end along, so the event keeps its length.
-                        const days = berlinDaysBetween(field.value, date);
-                        form.setValue(
-                          "endDate",
-                          moveByBerlinDays(form.getValues("endDate"), days),
-                          {
-                            shouldValidate: true,
-                          },
-                        );
-                        field.onChange(date);
-                      }}
-                    />
-                  </FormControl>
-                  <FormDescription>Das Startdatum der neuen Veranstaltung.</FormDescription>
-                  <FormMessage />
-                </FormItem>
+            </form.Field>
+            <form.Field name="startDate">
+              {(field) => (
+                <Field data-invalid={isInvalid(field) || undefined}>
+                  <FieldLabel htmlFor="duplicate-start">Startdatum</FieldLabel>
+                  <DatePicker
+                    id="duplicate-start"
+                    value={field.state.value}
+                    onChange={(date) => {
+                      // A moved start takes the end along, so the event keeps its length.
+                      const days = berlinDaysBetween(field.state.value, date);
+                      form.setFieldValue("endDate", (end) => moveByBerlinDays(end, days));
+                      field.handleChange(date);
+                    }}
+                  />
+                  <FieldDescription>Das Startdatum der neuen Veranstaltung.</FieldDescription>
+                  {isInvalid(field) && <FieldError errors={field.state.meta.errors} />}
+                </Field>
               )}
-            />
-            <FormField
-              control={form.control}
-              name="endDate"
-              render={({ field }) => (
-                <FormItem className="flex flex-col">
-                  <FormLabel>Enddatum</FormLabel>
-                  <FormControl>
-                    <DatePicker value={field.value} min={startDate} onChange={field.onChange} />
-                  </FormControl>
-                  <FormDescription>Das Enddatum der neuen Veranstaltung.</FormDescription>
-                  <FormMessage />
-                </FormItem>
+            </form.Field>
+            <form.Subscribe selector={(state) => state.values.startDate}>
+              {(startDate) => (
+                <form.Field name="endDate">
+                  {(field) => (
+                    <Field data-invalid={isInvalid(field) || undefined}>
+                      <FieldLabel htmlFor="duplicate-end">Enddatum</FieldLabel>
+                      <DatePicker
+                        id="duplicate-end"
+                        value={field.state.value}
+                        min={startDate}
+                        onChange={field.handleChange}
+                      />
+                      <FieldDescription>Das Enddatum der neuen Veranstaltung.</FieldDescription>
+                      {isInvalid(field) && <FieldError errors={field.state.meta.errors} />}
+                    </Field>
+                  )}
+                </form.Field>
               )}
-            />
-            <DialogFooter>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => handleOpenChange(false)}
-                disabled={loading}
-              >
-                Abbrechen
-              </Button>
-              <Button type="submit" disabled={loading}>
-                {loading ? (
-                  <>
-                    <Loader2 className="animate-spin" aria-hidden="true" />
-                    Wird dupliziert …
-                  </>
-                ) : (
-                  "Duplizieren"
-                )}
-              </Button>
-            </DialogFooter>
-          </form>
-        </Form>
+            </form.Subscribe>
+          </FieldGroup>
+          <form.Subscribe selector={(state) => state.isSubmitting}>
+            {(loading) => (
+              <DialogFooter>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => handleOpenChange(false)}
+                  disabled={loading}
+                >
+                  Abbrechen
+                </Button>
+                <Button type="submit" disabled={loading}>
+                  {loading ? (
+                    <>
+                      <Loader2 className="animate-spin" aria-hidden="true" />
+                      Wird dupliziert …
+                    </>
+                  ) : (
+                    "Duplizieren"
+                  )}
+                </Button>
+              </DialogFooter>
+            )}
+          </form.Subscribe>
+        </form>
       </DialogContent>
     </Dialog>
   );

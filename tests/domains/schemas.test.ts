@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { duplicateEventSchema, eventSchema } from "@/domains/events/types";
-import { quickAddShiftSchema, shiftSchema } from "@/domains/shifts/types";
-import { quickAddTaskSchema, taskSchema } from "@/domains/tasks/types";
+import { shiftSchema } from "@/domains/shifts/types";
+import { taskSchema } from "@/domains/tasks/types";
 
-// The quick-add rows and duplicating must accept exactly what the full forms accept.
-describe("full and short schemas agree", () => {
+// The quick-add rows post to the full forms' schemas; duplicating has its own and must agree.
+describe("schemas", () => {
   const long = "x".repeat(121);
   const start = new Date("2026-02-15T10:00:00Z");
   const before = new Date("2026-02-15T09:00:00Z");
@@ -23,18 +23,11 @@ describe("full and short schemas agree", () => {
         .error?.issues.map((i) => i.path[0])
         .sort(),
     ).toEqual(["name", "requiredParticipants"]);
-    expect(
-      quickAddTaskSchema
-        .safeParse(task)
-        .error?.issues.map((i) => i.path[0])
-        .sort(),
-    ).toEqual(["name", "requiredParticipants"]);
   });
 
   it("for shifts", () => {
     const shift = { eventId: "e1", name: "Aufbau", startTime: start, endTime: before };
     expect(shiftSchema.safeParse(shift).error?.issues[0]?.path).toEqual(["endTime"]);
-    expect(quickAddShiftSchema.safeParse(shift).error?.issues[0]?.path).toEqual(["endTime"]);
   });
 
   it("for events", () => {

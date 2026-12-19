@@ -1,12 +1,12 @@
 import { shifts } from "@/db/schema";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
-import { idSchema } from "@/lib/validation";
+import { berlinDaySchema, clockTimeSchema, idSchema, optionalIdSchema } from "@/lib/validation";
+import { berlinTimeFrom, fromBerlin } from "@/lib/datetime";
 
 export type Shift = typeof shifts.$inferSelect;
 
-// Shared by the full form and the quick-add row, so both accept the same input.
-const shiftNameSchema = z
+export const shiftNameSchema = z
   .string()
   .trim()
   .min(1, "Bitte gib der Schicht einen Namen.")
@@ -25,11 +25,20 @@ export const shiftSchema = createInsertSchema(shifts)
 
 export type ShiftInput = z.infer<typeof shiftSchema>;
 
-export const quickAddShiftSchema = z
+/**
+ * What the shift form posts: a Berlin day and clock times, as the organizer sees them. An end
+ * before the start lies on the next day (night shifts). Checked by shiftSchema afterwards.
+ */
+export const shiftFormSchema = z
   .object({
+    id: optionalIdSchema,
     eventId: idSchema,
-    name: shiftNameSchema,
-    startTime: z.coerce.date<Date>({ error: "Bitte gib gültige Uhrzeiten an." }),
-    endTime: z.coerce.date<Date>({ error: "Bitte gib gültige Uhrzeiten an." }),
+    name: z.string(),
+    day: berlinDaySchema,
+    start: clockTimeSchema,
+    end: clockTimeSchema,
   })
-  .refine(endsAfterStart, END_AFTER_START);
+  .transform(({ day, start, end, ...shift }) => {
+    const startTime = fromBerlin(day, start);
+    return { ...shift, startTime, endTime: berlinTimeFrom(startTime, end) };
+  });

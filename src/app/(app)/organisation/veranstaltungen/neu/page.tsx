@@ -8,14 +8,14 @@ export const metadata: Metadata = {
 };
 
 const NewEventPage = async () => {
-  const userId = await requireAdminUserId();
+  await requireAdminUserId();
   return (
     <FormPageShell
       title="Neue Veranstaltung"
       backHref="/organisation"
       backLabel="Zurück zur Organisation"
     >
-      <EventForm userId={userId} event={null} />
+      <EventForm event={null} />
     </FormPageShell>
   );
 };

@@ -17,7 +17,7 @@ const EditTaskPage = async (props: {
 }) => {
   const params = await props.params;
   // Sign-in first: it waits for the request, so the queries never run while prerendering.
-  const userId = await requireAdminUserId();
+  await requireAdminUserId();
   const [event, shift, task] = await Promise.all([
     getEventById(params.eventId),
     getShiftById(params.shiftId),
@@ -34,14 +34,7 @@ const EditTaskPage = async (props: {
       backHref={back.href}
       backLabel={back.label}
     >
-      <TaskForm
-        userId={userId}
-        eventId={event.id}
-        shiftId={shift.id}
-        shiftStart={shift.startTime}
-        task={task}
-        returnTo={back.href}
-      />
+      <TaskForm eventId={event.id} shiftId={shift.id} shiftStart={shift.startTime} task={task} />
     </FormPageShell>
   );
 };

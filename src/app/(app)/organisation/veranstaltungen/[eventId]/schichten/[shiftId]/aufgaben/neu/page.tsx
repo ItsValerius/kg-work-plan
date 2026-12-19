@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 const NewTaskPage = async (props: { params: Promise<{ eventId: string; shiftId: string }> }) => {
   const params = await props.params;
   // Sign-in first: it waits for the request, so the queries never run while prerendering.
-  const userId = await requireAdminUserId();
+  await requireAdminUserId();
   const [event, shift] = await Promise.all([
     getEventById(params.eventId),
     getShiftById(params.shiftId),
@@ -27,13 +27,7 @@ const NewTaskPage = async (props: { params: Promise<{ eventId: string; shiftId: 
       backHref={`/organisation?event=${event.id}&ansicht=planen`}
       backLabel="Zurück zur Planung"
     >
-      <TaskForm
-        userId={userId}
-        eventId={event.id}
-        shiftId={shift.id}
-        shiftStart={shift.startTime}
-        task={null}
-      />
+      <TaskForm eventId={event.id} shiftId={shift.id} shiftStart={shift.startTime} task={null} />
     </FormPageShell>
   );
 };

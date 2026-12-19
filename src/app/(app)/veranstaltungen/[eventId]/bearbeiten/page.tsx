@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 const EditEventPage = async (props: { params: Promise<{ eventId: string }> }) => {
   const params = await props.params;
   // Sign-in first: it waits for the request, so the queries never run while prerendering.
-  const userId = await requireAdminUserId();
+  await requireAdminUserId();
   const event = await getEventById(params.eventId);
 
   if (!event) {
@@ -28,7 +28,7 @@ const EditEventPage = async (props: { params: Promise<{ eventId: string }> }) =>
       backHref={back.href}
       backLabel={back.label}
     >
-      <EventForm userId={userId} event={event} returnTo={back.href} />
+      <EventForm event={event} />
     </FormPageShell>
   );
 };

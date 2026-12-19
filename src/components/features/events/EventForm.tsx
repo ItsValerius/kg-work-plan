@@ -1,162 +1,109 @@
 "use client";
 
-import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
-import {
-  Form,
-  FormControl,
-  FormDescription,
-  FormField,
-  FormItem,
-  FormLabel,
-  FormMessage,
-} from "@/components/ui/form";
-import { Input } from "@/components/ui/input";
+import { useForm } from "@tanstack/react-form";
+import { useActionState } from "react";
+import { FormErrorAlert, SaveButton, TextField } from "@/components/shared/forms";
 import { DatePicker } from "@/components/ui/date-picker";
-import { berlinDaysBetween, berlinToday, fromBerlin, moveByBerlinDays } from "@/lib/datetime";
-import type { events } from "@/db/schema";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { eventSchema } from "@/domains/events/types";
-import { AlertCircle, Loader2 } from "lucide-react";
-import { redirect } from "next/navigation";
+import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
+import type { Event } from "@/domains/events/types";
+import { eventNameSchema } from "@/domains/events/types";
+import {
+  addDays,
+  berlinDaysBetween,
+  berlinToday,
+  fromBerlin,
+  toBerlinInputParts,
+} from "@/lib/datetime";
+import { initialFormState } from "@/lib/validation";
 import { saveEvent } from "@/server/actions/events";
 
-const SAVE_FAILED =
-  "Die Veranstaltung konnte nicht gespeichert werden. Bitte versuch es noch einmal.";
-import { useState } from "react";
-import { useForm, useWatch } from "react-hook-form";
-import { z } from "zod";
-
-export function EventForm({
-  userId,
-  event,
-  returnTo,
-}: {
-  userId: string;
-  event: typeof events.$inferSelect | null | undefined;
-  /** Where to go after saving an edit; defaults to the event's work plan. */
-  returnTo?: string;
-}) {
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  // 1. Define your form.
-  const form = useForm<z.infer<typeof eventSchema>>({
-    resolver: zodResolver(eventSchema),
+/**
+ * Create or edit an event. The server action is the form's `action`, so a submit before
+ * hydration is replayed (or posted natively) instead of reloading the page. Days are posted
+ * as Berlin "YYYY-MM-DD"; the date pickers write them into hidden inputs.
+ */
+export function EventForm({ event }: { event: Event | null | undefined }) {
+  const [state, formAction, pending] = useActionState(saveEvent, initialFormState);
+  const today = berlinToday();
+  const form = useForm({
     defaultValues: {
-      id: event?.id,
-      name: event?.name || "",
-      startDate: event?.startDate ?? fromBerlin(berlinToday()),
-      endDate: event?.endDate ?? fromBerlin(berlinToday()),
-      description: event?.description || "",
-      createdById: userId,
+      name: event?.name ?? "",
+      description: event?.description ?? "",
+      startDay: event ? toBerlinInputParts(event.startDate).day : today,
+      endDay: event ? toBerlinInputParts(event.endDate).day : today,
     },
   });
 
-  const startDate = useWatch({ control: form.control, name: "startDate" });
-
-  // 2. Define a submit handler.
-  async function onSubmit(values: z.infer<typeof eventSchema>) {
-    setLoading(true);
-    const result = await saveEvent(values).catch(() => ({
-      ok: false as const,
-      error: SAVE_FAILED,
-    }));
-    if (!result.ok) {
-      setError(result.error);
-      setLoading(false);
-      return;
-    }
-    // New events continue straight into planning shifts and tasks.
-    redirect(
-      event
-        ? (returnTo ?? `/veranstaltungen/${event.id}`)
-        : `/organisation?event=${result.id}&ansicht=planen`,
-    );
-  }
-
   return (
-    <Form {...form}>
-      {error && (
-        <Alert variant="destructive">
-          <AlertCircle className="size-4" />
-          <AlertTitle>Fehler</AlertTitle>
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
-      <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
-        <FormField
-          control={form.control}
-          name="name"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Veranstaltungsname</FormLabel>
-              <FormControl>
-                <Input placeholder="Biwak..." {...field} />
-              </FormControl>
-              <FormDescription>Das ist der Name der Veranstaltung</FormDescription>
-              <FormMessage />
-            </FormItem>
+    <form action={formAction} className="flex flex-col gap-8">
+      <FormErrorAlert error={state.error} />
+      {event && <input type="hidden" name="id" value={event.id} />}
+      <FieldGroup>
+        <form.Field name="name" validators={{ onBlur: eventNameSchema }}>
+          {(field) => (
+            <TextField
+              field={field}
+              label="Veranstaltungsname"
+              description="Das ist der Name der Veranstaltung"
+              placeholder="Biwak..."
+              required
+              maxLength={120}
+            />
           )}
-        />
-        <FormField
-          control={form.control}
-          name="description"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Beschreibung</FormLabel>
-              <FormControl>
-                <Input placeholder="Aufbau..." {...field} />
-              </FormControl>
-              <FormDescription>Das ist eine kurze Beschreibung der Veranstaltung.</FormDescription>
-              <FormMessage />
-            </FormItem>
+        </form.Field>
+        <form.Field name="description">
+          {(field) => (
+            <TextField
+              field={field}
+              label="Beschreibung"
+              description="Das ist eine kurze Beschreibung der Veranstaltung."
+              placeholder="Aufbau..."
+              maxLength={2000}
+            />
           )}
-        />
-        <FormField
-          control={form.control}
-          name="startDate"
-          render={({ field }) => (
-            <FormItem className="flex flex-col">
-              <FormLabel>Startdatum</FormLabel>
-              <FormControl>
-                <DatePicker
-                  value={field.value}
-                  min={new Date()}
-                  onChange={(date) => {
-                    // A moved start takes the end along, so the event keeps its length.
-                    const days = berlinDaysBetween(field.value, date);
-                    form.setValue("endDate", moveByBerlinDays(form.getValues("endDate"), days), {
-                      shouldValidate: true,
-                    });
-                    field.onChange(date);
-                  }}
-                />
-              </FormControl>
-              <FormDescription>Das Startdatum der Veranstaltung.</FormDescription>
-              <FormMessage />
-            </FormItem>
+        </form.Field>
+        <form.Field name="startDay">
+          {(field) => (
+            <Field>
+              <FieldLabel htmlFor="startDay">Startdatum</FieldLabel>
+              <DatePicker
+                id="startDay"
+                value={fromBerlin(field.state.value)}
+                min={new Date()}
+                onChange={(date) => {
+                  const day = toBerlinInputParts(date).day;
+                  // A moved start takes the end along, so the event keeps its length.
+                  const days = berlinDaysBetween(fromBerlin(field.state.value), date);
+                  form.setFieldValue("endDay", (end) => addDays(end, days));
+                  field.handleChange(day);
+                }}
+              />
+              <input type="hidden" name="startDay" value={field.state.value} />
+              <FieldDescription>Das Startdatum der Veranstaltung.</FieldDescription>
+            </Field>
           )}
-        />
-        <FormField
-          control={form.control}
-          name="endDate"
-          render={({ field }) => (
-            <FormItem className="flex flex-col">
-              <FormLabel>Enddatum</FormLabel>
-              <FormControl>
-                <DatePicker value={field.value} min={startDate} onChange={field.onChange} />
-              </FormControl>
-              <FormDescription>Das Enddatum der Veranstaltung.</FormDescription>
-              <FormMessage />
-            </FormItem>
+        </form.Field>
+        <form.Subscribe selector={(s) => s.values.startDay}>
+          {(startDay) => (
+            <form.Field name="endDay">
+              {(field) => (
+                <Field>
+                  <FieldLabel htmlFor="endDay">Enddatum</FieldLabel>
+                  <DatePicker
+                    id="endDay"
+                    value={fromBerlin(field.state.value)}
+                    min={fromBerlin(startDay)}
+                    onChange={(date) => field.handleChange(toBerlinInputParts(date).day)}
+                  />
+                  <input type="hidden" name="endDay" value={field.state.value} />
+                  <FieldDescription>Das Enddatum der Veranstaltung.</FieldDescription>
+                </Field>
+              )}
+            </form.Field>
           )}
-        />
-
-        <Button type="submit" disabled={loading}>
-          {loading && <Loader2 className="animate-spin" aria-hidden="true" />}
-          {loading ? "Wird gespeichert …" : "Speichern"}
-        </Button>
-      </form>
-    </Form>
+        </form.Subscribe>
+      </FieldGroup>
+      <SaveButton pending={pending} />
+    </form>
   );
 }

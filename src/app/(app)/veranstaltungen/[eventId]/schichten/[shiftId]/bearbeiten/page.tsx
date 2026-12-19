@@ -14,7 +14,7 @@ export const metadata: Metadata = {
 const EditShiftPage = async (props: { params: Promise<{ eventId: string; shiftId: string }> }) => {
   const params = await props.params;
   // Sign-in first: it waits for the request, so the queries never run while prerendering.
-  const userId = await requireAdminUserId();
+  await requireAdminUserId();
   const [event, shift] = await Promise.all([
     getEventById(params.eventId),
     getShiftByIdWithEvent(params.eventId, params.shiftId),
@@ -33,12 +33,10 @@ const EditShiftPage = async (props: { params: Promise<{ eventId: string; shiftId
       backLabel={back.label}
     >
       <ShiftForm
-        userId={userId}
         eventId={event.id}
         eventStart={event.startDate}
         eventEnd={event.endDate}
         shift={shift}
-        returnTo={back.href}
       />
     </FormPageShell>
   );
