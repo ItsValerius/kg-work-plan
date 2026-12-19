@@ -16,7 +16,7 @@ import { redirect } from "next/navigation";
 import { WORKPLAN_TAG } from "@/lib/cache-tags";
 import { SHIFTS_OUTSIDE_EVENT } from "@/domains/shifts/days";
 
-export type SaveResult = { ok: true; id: string } | { ok: false; error: string };
+type SaveResult = { ok: true; id: string } | { ok: false; error: string };
 
 /** Saves the event form (create or edit), then goes back to Organisation. */
 export async function saveEvent(_prev: FormState, formData: FormData): Promise<FormState> {

@@ -24,12 +24,13 @@ import { useMemo, useState } from "react";
 import { useForm } from "@tanstack/react-form";
 import { z } from "zod";
 import { duplicateEvent } from "@/server/actions/events";
+import { eventNameSchema } from "@/domains/events/types";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
 const duplicateSchema = z
   .object({
-    name: z.string().trim().min(1, "Bitte gib der Veranstaltung einen Namen."),
+    name: eventNameSchema,
     startDate: z.date({
       error: (issue) =>
         issue.input === undefined ? "Startdatum ist erforderlich" : "Ungültiges Startdatum",
