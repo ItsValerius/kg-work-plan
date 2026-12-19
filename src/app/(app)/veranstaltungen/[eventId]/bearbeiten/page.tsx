@@ -1,0 +1,36 @@
+import { EventForm } from "@/components/features/events/EventForm";
+import { FormPageShell } from "@/components/layout/FormPageShell";
+import { getEventById } from "@/domains/events/queries";
+import { requireAdminUserId } from "@/lib/auth/utils";
+import { organisationBackLink } from "@/lib/edit-origin";
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+
+export const metadata: Metadata = {
+  title: "Veranstaltung bearbeiten",
+};
+
+const EditEventPage = async (props: { params: Promise<{ eventId: string }> }) => {
+  const params = await props.params;
+  // Sign-in first, so signed-out visitors are redirected before any query runs.
+  await requireAdminUserId();
+  const event = await getEventById(params.eventId);
+
+  if (!event) {
+    notFound();
+  }
+
+  const back = organisationBackLink(event.id, "luecken");
+  return (
+    <FormPageShell
+      title="Veranstaltung bearbeiten"
+      context={event.name}
+      backHref={back.href}
+      backLabel={back.label}
+    >
+      <EventForm event={event} />
+    </FormPageShell>
+  );
+};
+
+export default EditEventPage;

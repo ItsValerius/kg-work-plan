@@ -2,77 +2,51 @@
 
 import { getAuthenticatedAdminUserId } from "@/lib/auth/utils";
 import * as domainActions from "@/domains/tasks/functions";
-import { quickAddTaskSchema, taskSchema, type TaskInput } from "@/domains/tasks/types";
-import { type ActionResult, firstIssueMessage } from "@/lib/validation";
+import { taskFormSchema, taskSchema } from "@/domains/tasks/types";
+import { type ActionResult, firstIssueMessage, formFields, type FormState } from "@/lib/validation";
+import { organisationBackLink } from "@/lib/edit-origin";
 import { updateTag } from "next/cache";
+import { redirect } from "next/navigation";
 import { WORKPLAN_TAG } from "@/lib/cache-tags";
-import type { SaveResult } from "./events";
 
-/** Adds a task straight from the event's work plan. */
-export async function quickAddTask(raw: {
-  shiftId: string;
-  name: string;
-  startTime: Date;
-  requiredParticipants: number;
-}): Promise<ActionResult> {
+/** Saves a posted task (full form or quick-add row); the task's event id on success. */
+async function saveTaskForm(formData: FormData): Promise<{ error: string } | { eventId: string }> {
   let userId: string;
   try {
     userId = await getAuthenticatedAdminUserId();
   } catch {
-    return { ok: false, error: "Nur Organisatoren können Aufgaben anlegen." };
+    return { error: "Nur Organisatoren können Aufgaben speichern." };
   }
-
-  const parsed = quickAddTaskSchema.safeParse(raw);
+  const form = taskFormSchema.safeParse(formFields(formData));
+  if (!form.success) {
+    return { error: firstIssueMessage(form.error) };
+  }
+  const parsed = taskSchema.safeParse({ ...form.data, createdById: userId });
   if (!parsed.success) {
-    return { ok: false, error: firstIssueMessage(parsed.error) };
+    return { error: firstIssueMessage(parsed.error) };
   }
-  const input = parsed.data;
 
   try {
-    await domainActions.createOrUpdateTask(
-      {
-        name: input.name,
-        description: "",
-        shiftId: input.shiftId,
-        startTime: input.startTime,
-        requiredParticipants: input.requiredParticipants,
-        createdById: userId,
-      },
-      userId,
-    );
+    await domainActions.createOrUpdateTask(parsed.data, userId);
   } catch {
-    return {
-      ok: false,
-      error: "Die Aufgabe konnte nicht gespeichert werden. Bitte versuche es noch einmal.",
-    };
+    return { error: "Die Aufgabe konnte nicht gespeichert werden. Bitte versuch es noch einmal." };
   }
-
   updateTag(WORKPLAN_TAG);
-  return { ok: true };
+  return { eventId: form.data.eventId };
 }
 
-/** Saves the task form (create or edit). */
-export async function saveTask(raw: TaskInput): Promise<SaveResult> {
-  let userId: string;
-  try {
-    userId = await getAuthenticatedAdminUserId();
-  } catch {
-    return { ok: false, error: "Nur Organisatoren können Aufgaben speichern." };
-  }
-  const parsed = taskSchema.safeParse(raw);
-  if (!parsed.success) {
-    return { ok: false, error: firstIssueMessage(parsed.error) };
-  }
+/** Adds a task straight from the event's work plan and stays there. */
+export async function quickAddTask(
+  _prev: ActionResult | null,
+  formData: FormData,
+): Promise<ActionResult> {
+  const result = await saveTaskForm(formData);
+  return "error" in result ? { ok: false, error: result.error } : { ok: true };
+}
 
-  let id: string;
-  try {
-    id = (await domainActions.createOrUpdateTask(parsed.data, userId)).id;
-  } catch {
-    return {
-      ok: false,
-      error: "Die Aufgabe konnte nicht gespeichert werden. Bitte versuch es noch einmal.",
-    };
-  }
-  updateTag(WORKPLAN_TAG);
-  return { ok: true, id };
+/** Saves the task form (create or edit), then goes back to planning. */
+export async function saveTask(_prev: FormState, formData: FormData): Promise<FormState> {
+  const result = await saveTaskForm(formData);
+  if ("error" in result) return result;
+  redirect(organisationBackLink(result.eventId, "planen").href);
 }

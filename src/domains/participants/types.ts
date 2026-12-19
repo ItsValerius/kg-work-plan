@@ -2,11 +2,11 @@ import { taskParticipants } from "@/db/schema";
 import { z } from "zod";
 import { idSchema } from "@/lib/validation";
 
-const groupNameSchema = z
+export const groupNameSchema = z
   .string()
   .trim()
   .max(80, "Der Gruppenname ist zu lang (höchstens 80 Zeichen).");
-const groupSizeSchema = z
+export const groupSizeSchema = z
   .number()
   .int("Bitte gib eine ganze Zahl an.")
   .min(1, "Mindestens eine Person.")

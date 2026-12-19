@@ -2,25 +2,34 @@
 
 import { getAuthenticatedAdminUserId } from "@/lib/auth/utils";
 import * as domainActions from "@/domains/events/functions";
-import { duplicateEventSchema, eventSchema, type EventInput } from "@/domains/events/types";
-import { firstIssueMessage, idSchema, parseOrThrow } from "@/lib/validation";
+import { duplicateEventSchema, eventFormSchema, eventSchema } from "@/domains/events/types";
+import {
+  firstIssueMessage,
+  formFields,
+  type FormState,
+  idSchema,
+  parseOrThrow,
+} from "@/lib/validation";
+import { organisationBackLink } from "@/lib/edit-origin";
 import { updateTag } from "next/cache";
+import { redirect } from "next/navigation";
 import { WORKPLAN_TAG } from "@/lib/cache-tags";
 import { SHIFTS_OUTSIDE_EVENT } from "@/domains/shifts/days";
 
-export type SaveResult = { ok: true; id: string } | { ok: false; error: string };
+type SaveResult = { ok: true; id: string } | { ok: false; error: string };
 
-/** Saves the event form (create or edit). */
-export async function saveEvent(raw: EventInput): Promise<SaveResult> {
+/** Saves the event form (create or edit), then goes back to Organisation. */
+export async function saveEvent(_prev: FormState, formData: FormData): Promise<FormState> {
   let userId: string;
   try {
     userId = await getAuthenticatedAdminUserId();
   } catch {
-    return { ok: false, error: "Nur Organisatoren können Veranstaltungen speichern." };
+    return { error: "Nur Organisatoren können Veranstaltungen speichern." };
   }
-  const parsed = eventSchema.safeParse(raw);
+  const form = eventFormSchema.safeParse(formFields(formData));
+  const parsed = form.success ? eventSchema.safeParse({ ...form.data, createdById: userId }) : form;
   if (!parsed.success) {
-    return { ok: false, error: firstIssueMessage(parsed.error) };
+    return { error: firstIssueMessage(parsed.error) };
   }
 
   let id: string;
@@ -28,15 +37,15 @@ export async function saveEvent(raw: EventInput): Promise<SaveResult> {
     id = (await domainActions.createOrUpdateEvent(parsed.data, userId)).id;
   } catch (error) {
     if (error instanceof Error && error.message === SHIFTS_OUTSIDE_EVENT) {
-      return { ok: false, error: SHIFTS_OUTSIDE_EVENT };
+      return { error: SHIFTS_OUTSIDE_EVENT };
     }
     return {
-      ok: false,
       error: "Die Veranstaltung konnte nicht gespeichert werden. Bitte versuch es noch einmal.",
     };
   }
   updateTag(WORKPLAN_TAG);
-  return { ok: true, id };
+  // New events continue straight into planning shifts and tasks.
+  redirect(organisationBackLink(id, parsed.data.id ? "luecken" : "planen").href);
 }
 
 export async function deleteEvent(eventId: string) {

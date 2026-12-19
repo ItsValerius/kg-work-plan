@@ -32,3 +32,31 @@ export function firstIssueMessage(error: z.ZodError): string {
  * (Next.js docs: Getting Started → Error Handling → "Handling expected errors").
  */
 export type ActionResult = { ok: true } | { ok: false; error: string };
+
+/** A Berlin calendar day as forms post it ("YYYY-MM-DD"). */
+export const berlinDaySchema = z.iso.date({ error: "Bitte wähle ein Datum." });
+
+/** A clock time as `<input type="time">` posts it ("HH:mm"). */
+export const clockTimeSchema = z.iso.time({
+  precision: -1,
+  error: "Bitte gib eine gültige Uhrzeit an.",
+});
+
+/** An empty form field ("" from an optional hidden input) as undefined. */
+export const optionalIdSchema = z.preprocess((value) => value || undefined, idSchema.optional());
+
+/**
+ * State of a form whose `action` is a server action (useActionState). Success redirects,
+ * so only the error is kept. Such forms work before the page hydrates: React replays the
+ * submit once it loads, and without JavaScript the browser posts the form itself.
+ */
+export type FormState = { error: string | null };
+
+export const initialFormState: FormState = { error: null };
+
+/** A form's text fields as a plain object, for parsing with a schema. */
+export function formFields(formData: FormData): Record<string, string> {
+  const fields: Record<string, string> = {};
+  for (const [key, value] of formData) if (typeof value === "string") fields[key] = value;
+  return fields;
+}

@@ -2,7 +2,7 @@
 
 import { Button } from "@/components/ui/button";
 import { Copy } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn } from "cn";
 import { DuplicateEventDialog } from "@/components/shared/dialogs/DuplicateEventDialog";
 
 const DuplicateButton = ({

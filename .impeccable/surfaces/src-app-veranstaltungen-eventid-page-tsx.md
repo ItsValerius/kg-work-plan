@@ -1,8 +1,8 @@
 ---
 version: 1
 slug: "src-app-events-eventid-page-tsx"
-primary_target: "src/app/veranstaltungen/[eventId]/page.tsx"
-related_targets: ["src/app/veranstaltungen/page.tsx","src/app/meine-aufgaben/page.tsx","src/app/(auth)/anmelden/page.tsx"]
+primary_target: "src/app/(app)/veranstaltungen/[eventId]/page.tsx"
+related_targets: ["src/app/(app)/veranstaltungen/page.tsx","src/app/(app)/meine-aufgaben/page.tsx","src/app/(auth)/anmelden/page.tsx"]
 ---
 
 # Helper journey: Arbeitsplan

@@ -1,6 +1,7 @@
 import { betterAuth } from "better-auth";
 import { createAuthMiddleware } from "better-auth/api";
 import { magicLink } from "better-auth/plugins/magic-link";
+import { nextCookies } from "better-auth/next-js";
 import { jwt } from "better-auth/plugins";
 import { mcp } from "@better-auth/mcp";
 import { cimd } from "@better-auth/cimd";
@@ -128,6 +129,9 @@ export const auth = betterAuth({
         }
       },
     }),
+    // Applies Better Auth's Set-Cookie headers through next/headers in server actions
+    // (sign-out); must stay last.
+    nextCookies(),
   ],
   hooks: {
     // CLI agents (Claude Code, Codex) register http://localhost callbacks without an
@@ -144,6 +148,9 @@ export const auth = betterAuth({
     // Returned with every session; input: false keeps sign-up from setting it.
     additionalFields: {
       role: { type: "string", required: false, input: false },
+      // Overrides the built-in field: the column stays nullable, but Better Auth's session
+      // cookie cache rejects a null name (and then reads the database on every request).
+      name: { type: "string", required: false, transform: { output: (name) => name ?? "" } },
     },
   },
   // Shared counters, so the magic-link limit holds across server instances.

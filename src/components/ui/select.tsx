@@ -3,7 +3,7 @@
 import { Select as SelectPrimitive } from "@base-ui/react/select";
 import { Check, ChevronDown, ChevronUp } from "lucide-react";
 
-import { cn } from "@/lib/utils";
+import { cn } from "cn";
 
 // Root is generic over its value type, so it is re-exported rather than wrapped.
 // Pass `items` when labels differ from values: Base UI's Value shows the raw value otherwise.

@@ -1,12 +1,13 @@
 import { events } from "@/db/schema";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
-import { idSchema } from "@/lib/validation";
+import { berlinDaySchema, idSchema, optionalIdSchema } from "@/lib/validation";
+import { fromBerlin } from "@/lib/datetime";
 
 export type Event = typeof events.$inferSelect;
 
 // Shared by the event form and duplicating, so both accept the same input.
-const eventNameSchema = z
+export const eventNameSchema = z
   .string()
   .trim()
   .min(1, "Bitte gib der Veranstaltung einen Namen.")
@@ -33,6 +34,21 @@ export const eventSchema = createInsertSchema(events)
   .refine(endsNotBeforeStart, END_NOT_BEFORE_START);
 
 export type EventInput = z.infer<typeof eventSchema>;
+
+/** What the event form posts: Berlin days, turned into instants here and then checked by eventSchema. */
+export const eventFormSchema = z
+  .object({
+    id: optionalIdSchema,
+    name: z.string(),
+    description: z.string(),
+    startDay: berlinDaySchema,
+    endDay: berlinDaySchema,
+  })
+  .transform(({ startDay, endDay, ...event }) => ({
+    ...event,
+    startDate: fromBerlin(startDay),
+    endDate: fromBerlin(endDay),
+  }));
 
 export const duplicateEventSchema = z
   .object({

@@ -1,4 +1,4 @@
-import { cn } from "@/lib/utils";
+import { cn } from "cn";
 import { buttonVariants } from "@/components/ui/button";
 import type { EventsSectionProps } from "@/domains/events/types";
 import Link from "next/link";

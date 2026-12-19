@@ -39,7 +39,7 @@ export default function RootLayout({
           disableTransitionOnChange
         >
           {children}
-          <Toaster position="bottom-center" />
+          <Toaster position="bottom-right" />
           <ZodLocale />
         </ThemeProvider>
       </body>

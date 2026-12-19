@@ -4,7 +4,7 @@ import { getAuthenticatedUserId } from "@/lib/auth/utils";
 import * as domainActions from "@/domains/users/functions";
 import { SHIFT_OVER } from "@/domains/participants/functions";
 import { type ActionResult, firstIssueMessage, idSchema } from "@/lib/validation";
-import { userUpdateSchema, type UserUpdateInput } from "@/domains/users/types";
+import { userUpdateSchema } from "@/domains/users/types";
 import { updateTag } from "next/cache";
 import { WORKPLAN_TAG } from "@/lib/cache-tags";
 
@@ -34,20 +34,28 @@ export async function removeUserFromTask(taskId: string): Promise<ActionResult> 
   return { ok: true };
 }
 
-/** Saves the visitor's own display name; an empty name hides it ("Ohne Namen"). */
-export async function updateProfile(raw: UserUpdateInput): Promise<ActionResult> {
+/**
+ * Saves the visitor's own display name; an empty name hides it ("Ohne Namen").
+ * Takes the form's FormData (useActionState), so it also works before the page hydrates.
+ */
+export async function updateProfile(
+  _prev: ActionResult | null,
+  formData: FormData,
+): Promise<ActionResult> {
   let userId: string;
   try {
     userId = await getAuthenticatedUserId();
   } catch {
     return { ok: false, error: "Bitte melde dich zuerst an." };
   }
-  const parsed = userUpdateSchema.safeParse(raw);
+  const name = formData.get("name");
+  if (name === null) {
+    // The field was still loading when the form was sent.
+    return { ok: false, error: "Bitte warte kurz, bis dein Name geladen ist." };
+  }
+  const parsed = userUpdateSchema.safeParse({ name });
   if (!parsed.success) {
     return { ok: false, error: firstIssueMessage(parsed.error) };
-  }
-  if (parsed.data.id !== userId) {
-    return { ok: false, error: "Du kannst nur dein eigenes Profil ändern." };
   }
 
   try {

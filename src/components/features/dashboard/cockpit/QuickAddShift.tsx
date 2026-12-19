@@ -1,16 +1,14 @@
 "use client";
 
-import type * as React from "react";
-import { berlinTimeFrom, fromBerlin } from "@/lib/datetime";
-import { cn } from "@/lib/utils";
+import { useForm } from "@tanstack/react-form";
+import { cn } from "cn";
+import { QuickError, QuickInput } from "./QuickInput";
+import type { ActionResult } from "@/lib/validation";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { quickAddShift } from "@/server/actions/shifts";
 import { Loader2, Plus } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useId, useRef, useState, useTransition } from "react";
+import { useActionState, useId, useState } from "react";
 import { toast } from "sonner";
 
 interface QuickAddShiftProps {
@@ -27,6 +25,8 @@ function addHours(time: string, hours: number) {
   return `${String(Math.min(23, h + hours)).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
 }
 
+const SAVE_FAILED = "Die Schicht konnte nicht gespeichert werden. Bitte versuch es noch einmal.";
+
 /** Inline row for adding a shift: name, start and end on the event's day. */
 export function QuickAddShift({
   eventId,
@@ -34,12 +34,28 @@ export function QuickAddShift({
   suggestedStart,
   startOpen = false,
 }: QuickAddShiftProps) {
-  const router = useRouter();
   const [isOpen, setIsOpen] = useState(startOpen);
-  const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
-  const formRef = useRef<HTMLFormElement>(null);
   const id = useId();
+  const form = useForm({
+    defaultValues: { name: "", start: suggestedStart, end: addHours(suggestedStart, 3) },
+  });
+  // Calls the server action (see EventForm), adds the toast and keeps a failed request's
+  // message in the row.
+  const [state, formAction, pending] = useActionState(
+    async (prev: ActionResult | null, formData: FormData) => {
+      const result = await quickAddShift(prev, formData).catch((): ActionResult => ({
+        ok: false,
+        error: SAVE_FAILED,
+      }));
+      if (result.ok) {
+        toast.success(`Schicht „${String(formData.get("name")).trim()}“ angelegt.`);
+        form.reset();
+        setIsOpen(false);
+      }
+      return result;
+    },
+    null,
+  );
 
   if (!isOpen) {
     return (
@@ -58,93 +74,47 @@ export function QuickAddShift({
     );
   }
 
-  // onSubmit rather than <form action>: React resets an action form after every
-  // submission, which would wipe the input when the server rejects it.
-  function submit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const formData = new FormData(event.currentTarget);
-    setError(null);
-    const name = String(formData.get("name") ?? "");
-    const startTime = fromBerlin(eventDay, String(formData.get("start")));
-    startTransition(async () => {
-      const result = await quickAddShift({
-        eventId,
-        name,
-        startTime,
-        // An end before the start is after midnight: 20:00–02:00 ends the next day.
-        endTime: berlinTimeFrom(startTime, String(formData.get("end"))),
-      });
-      if (!result.ok) {
-        setError(result.error);
-        return;
-      }
-      toast.success(`Schicht „${name.trim()}“ angelegt.`);
-      formRef.current?.reset();
-      setIsOpen(false);
-      router.refresh();
-    });
-  }
-
   return (
     <form
-      ref={formRef}
-      onSubmit={submit}
+      action={formAction}
       className="grid animate-reveal gap-3 rounded-lg border-[1.5px] border-primary bg-surface-open p-4 sm:grid-cols-[1fr_136px_136px_auto] sm:items-end"
     >
-      <div className="grid gap-2.5">
-        <Label htmlFor={`${id}-name`}>Neue Schicht</Label>
-        <Input
-          id={`${id}-name`}
-          name="name"
-          placeholder="z. B. Aufbau"
-          required
-          autoFocus
-          className="bg-background"
-        />
-      </div>
-      <div className="grid gap-2.5">
-        <Label htmlFor={`${id}-start`}>Beginn</Label>
-        <Input
-          id={`${id}-start`}
-          name="start"
-          type="time"
-          defaultValue={suggestedStart}
-          required
-          className="tabular bg-background"
-        />
-      </div>
-      <div className="grid gap-2.5">
-        <Label htmlFor={`${id}-end`}>Ende</Label>
-        <Input
-          id={`${id}-end`}
-          name="end"
-          type="time"
-          defaultValue={addHours(suggestedStart, 3)}
-          required
-          className="tabular bg-background"
-        />
-      </div>
+      <input type="hidden" name="eventId" value={eventId} />
+      <input type="hidden" name="day" value={eventDay} />
+      <form.Field name="name">
+        {(field) => (
+          <QuickInput
+            field={field}
+            id={`${id}-name`}
+            label="Neue Schicht"
+            placeholder="z. B. Aufbau"
+            maxLength={120}
+            autoFocus
+          />
+        )}
+      </form.Field>
+      <form.Field name="start">
+        {(field) => (
+          <QuickInput field={field} id={`${id}-start`} label="Beginn" type="time" tabular />
+        )}
+      </form.Field>
+      <form.Field name="end">
+        {(field) => <QuickInput field={field} id={`${id}-end`} label="Ende" type="time" tabular />}
+      </form.Field>
       <div className="flex gap-2">
-        <Button type="submit" disabled={isPending}>
-          {isPending ? (
+        <Button type="submit" disabled={pending}>
+          {pending ? (
             <Loader2 className="animate-spin" aria-hidden="true" />
           ) : (
             <Plus aria-hidden="true" />
           )}
-          {isPending ? "Wird angelegt …" : "Anlegen"}
+          {pending ? "Wird angelegt …" : "Anlegen"}
         </Button>
-        <Button type="button" variant="ghost" onClick={() => setIsOpen(false)} disabled={isPending}>
+        <Button type="button" variant="ghost" onClick={() => setIsOpen(false)} disabled={pending}>
           Abbrechen
         </Button>
       </div>
-      {error && (
-        <p
-          role="alert"
-          className="rounded-md border border-destructive/30 bg-destructive-surface px-3 py-2.5 text-[15px] text-destructive sm:col-span-4"
-        >
-          {error}
-        </p>
-      )}
+      <QuickError error={state?.ok === false ? state.error : null} />
     </form>
   );
 }

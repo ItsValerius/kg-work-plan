@@ -1,16 +1,15 @@
 "use client";
 
-import type * as React from "react";
-import { berlinTimeFrom, fromBerlin } from "@/lib/datetime";
-import { cn } from "@/lib/utils";
+import { useForm } from "@tanstack/react-form";
+import { fromBerlin } from "@/lib/datetime";
+import { cn } from "cn";
+import { QuickError, QuickInput } from "./QuickInput";
+import type { ActionResult } from "@/lib/validation";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { quickAddTask } from "@/server/actions/tasks";
 import { Loader2, Plus } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useId, useRef, useState, useTransition } from "react";
+import { useActionState, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 
 interface QuickAddTaskProps {
@@ -21,18 +20,36 @@ interface QuickAddTaskProps {
   shiftStart: string;
 }
 
+const SAVE_FAILED = "Die Aufgabe konnte nicht gespeichert werden. Bitte versuch es noch einmal.";
+
 /**
  * Organizer-only row at the end of a shift: name, start and headcount in one line,
  * so a whole shift can be filled with tasks without leaving the work plan.
  */
 export function QuickAddTask({ eventId, shiftId, shiftDay, shiftStart }: QuickAddTaskProps) {
-  const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
-  const formRef = useRef<HTMLFormElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
   const id = useId();
+  const form = useForm({
+    defaultValues: { name: "", start: shiftStart, requiredParticipants: "2" },
+  });
+  // Calls the server action (see EventForm), adds the toast, keeps a failed request's message
+  // and gets the row ready for the next task.
+  const [state, formAction, pending] = useActionState(
+    async (prev: ActionResult | null, formData: FormData) => {
+      const result = await quickAddTask(prev, formData).catch((): ActionResult => ({
+        ok: false,
+        error: SAVE_FAILED,
+      }));
+      if (result.ok) {
+        toast.success(`Aufgabe „${String(formData.get("name")).trim()}“ angelegt.`);
+        form.reset();
+        nameRef.current?.focus();
+      }
+      return result;
+    },
+    null,
+  );
 
   if (!isOpen) {
     return (
@@ -54,95 +71,63 @@ export function QuickAddTask({ eventId, shiftId, shiftDay, shiftStart }: QuickAd
     );
   }
 
-  // onSubmit rather than <form action>: React resets an action form after every
-  // submission, which would wipe the input when the server rejects it.
-  function submit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const formData = new FormData(event.currentTarget);
-    setError(null);
-    const time = String(formData.get("start") || shiftStart);
-    startTransition(async () => {
-      const result = await quickAddTask({
-        shiftId,
-        name: String(formData.get("name") ?? ""),
-        // A task in a night shift may start after midnight, on the next day.
-        startTime: berlinTimeFrom(fromBerlin(shiftDay, shiftStart), time),
-        requiredParticipants: Number(formData.get("count")),
-      });
-      if (!result.ok) {
-        setError(result.error);
-        return;
-      }
-      toast.success(`Aufgabe „${String(formData.get("name")).trim()}“ angelegt.`);
-      formRef.current?.reset();
-      nameRef.current?.focus();
-      router.refresh();
-    });
-  }
-
   return (
     <form
-      ref={formRef}
-      onSubmit={submit}
+      action={formAction}
       className="grid animate-reveal gap-3 rounded-lg bg-muted p-4 sm:grid-cols-[1fr_136px_110px_auto] sm:items-end"
     >
-      <div className="grid gap-2.5">
-        <Label htmlFor={`${id}-name`}>Neue Aufgabe</Label>
-        <Input
-          ref={nameRef}
-          id={`${id}-name`}
-          name="name"
-          placeholder="z. B. Garderobe"
-          required
-          autoFocus
-          className="bg-background"
-        />
-      </div>
-      <div className="grid gap-2.5">
-        <Label htmlFor={`${id}-start`}>Beginn</Label>
-        <Input
-          id={`${id}-start`}
-          name="start"
-          type="time"
-          defaultValue={shiftStart}
-          required
-          className="tabular bg-background"
-        />
-      </div>
-      <div className="grid gap-2.5">
-        <Label htmlFor={`${id}-count`}>Helfer</Label>
-        <Input
-          id={`${id}-count`}
-          name="count"
-          type="number"
-          min={1}
-          max={99}
-          defaultValue={2}
-          required
-          className="tabular bg-background"
-        />
-      </div>
+      <input type="hidden" name="eventId" value={eventId} />
+      <input type="hidden" name="shiftId" value={shiftId} />
+      <input
+        type="hidden"
+        name="shiftStart"
+        value={fromBerlin(shiftDay, shiftStart).toISOString()}
+      />
+      <form.Field name="name">
+        {(field) => (
+          <QuickInput
+            ref={nameRef}
+            field={field}
+            id={`${id}-name`}
+            label="Neue Aufgabe"
+            placeholder="z. B. Garderobe"
+            maxLength={120}
+            autoFocus
+          />
+        )}
+      </form.Field>
+      <form.Field name="start">
+        {(field) => (
+          <QuickInput field={field} id={`${id}-start`} label="Beginn" type="time" tabular />
+        )}
+      </form.Field>
+      <form.Field name="requiredParticipants">
+        {(field) => (
+          <QuickInput
+            field={field}
+            id={`${id}-count`}
+            label="Helfer"
+            type="number"
+            min={1}
+            max={99}
+            tabular
+          />
+        )}
+      </form.Field>
       <div className="flex gap-2">
-        <Button type="submit" disabled={isPending}>
-          {isPending ? (
+        <Button type="submit" disabled={pending}>
+          {pending ? (
             <Loader2 className="animate-spin" aria-hidden="true" />
           ) : (
             <Plus aria-hidden="true" />
           )}
-          {isPending ? "Wird angelegt …" : "Anlegen"}
+          {pending ? "Wird angelegt …" : "Anlegen"}
         </Button>
-        <Button type="button" variant="ghost" onClick={() => setIsOpen(false)} disabled={isPending}>
+        <Button type="button" variant="ghost" onClick={() => setIsOpen(false)} disabled={pending}>
           Fertig
         </Button>
       </div>
-      {error && (
-        <p
-          role="alert"
-          className="rounded-md border border-destructive/30 bg-destructive-surface px-3 py-2.5 text-[15px] text-destructive sm:col-span-4"
-        >
-          {error}
-        </p>
-      )}
+      <QuickError error={state?.ok === false ? state.error : null} />
     </form>
   );
 }

@@ -3,82 +3,51 @@
 import { getAuthenticatedAdminUserId } from "@/lib/auth/utils";
 import * as domainActions from "@/domains/shifts/functions";
 import { SHIFT_OUTSIDE_EVENT } from "@/domains/shifts/days";
-import { quickAddShiftSchema, shiftSchema, type ShiftInput } from "@/domains/shifts/types";
-import { type ActionResult, firstIssueMessage } from "@/lib/validation";
+import { shiftFormSchema, shiftSchema } from "@/domains/shifts/types";
+import { type ActionResult, firstIssueMessage, formFields, type FormState } from "@/lib/validation";
+import { organisationBackLink } from "@/lib/edit-origin";
 import { updateTag } from "next/cache";
+import { redirect } from "next/navigation";
 import { WORKPLAN_TAG } from "@/lib/cache-tags";
-import type { SaveResult } from "./events";
 
-/** Adds a shift from the organizer's planning view. */
-export async function quickAddShift(raw: {
-  eventId: string;
-  name: string;
-  startTime: Date;
-  endTime: Date;
-}): Promise<ActionResult> {
+/** Saves a posted shift (full form or quick-add row); the shift's event id on success. */
+async function saveShiftForm(formData: FormData): Promise<{ error: string } | { eventId: string }> {
   let userId: string;
   try {
     userId = await getAuthenticatedAdminUserId();
   } catch {
-    return { ok: false, error: "Nur Organisatoren können Schichten anlegen." };
+    return { error: "Nur Organisatoren können Schichten speichern." };
   }
-
-  const parsed = quickAddShiftSchema.safeParse(raw);
+  const form = shiftFormSchema.safeParse(formFields(formData));
+  const parsed = form.success ? shiftSchema.safeParse({ ...form.data, createdById: userId }) : form;
   if (!parsed.success) {
-    return { ok: false, error: firstIssueMessage(parsed.error) };
+    return { error: firstIssueMessage(parsed.error) };
   }
-  const input = parsed.data;
 
   try {
-    await domainActions.createOrUpdateShift(
-      {
-        eventId: input.eventId,
-        name: input.name,
-        startTime: input.startTime,
-        endTime: input.endTime,
-        createdById: userId,
-      },
-      userId,
-    );
+    await domainActions.createOrUpdateShift(parsed.data, userId);
   } catch (error) {
     if (error instanceof Error && error.message === SHIFT_OUTSIDE_EVENT) {
-      return { ok: false, error: SHIFT_OUTSIDE_EVENT };
+      return { error: SHIFT_OUTSIDE_EVENT };
     }
-    return {
-      ok: false,
-      error: "Die Schicht konnte nicht gespeichert werden. Bitte versuche es noch einmal.",
-    };
+    return { error: "Die Schicht konnte nicht gespeichert werden. Bitte versuch es noch einmal." };
   }
-
   updateTag(WORKPLAN_TAG);
-  return { ok: true };
+  return { eventId: parsed.data.eventId };
 }
 
-/** Saves the shift form (create or edit). */
-export async function saveShift(raw: ShiftInput): Promise<SaveResult> {
-  let userId: string;
-  try {
-    userId = await getAuthenticatedAdminUserId();
-  } catch {
-    return { ok: false, error: "Nur Organisatoren können Schichten speichern." };
-  }
-  const parsed = shiftSchema.safeParse(raw);
-  if (!parsed.success) {
-    return { ok: false, error: firstIssueMessage(parsed.error) };
-  }
+/** Adds a shift from the organizer's planning view and stays there. */
+export async function quickAddShift(
+  _prev: ActionResult | null,
+  formData: FormData,
+): Promise<ActionResult> {
+  const result = await saveShiftForm(formData);
+  return "error" in result ? { ok: false, error: result.error } : { ok: true };
+}
 
-  let id: string;
-  try {
-    id = (await domainActions.createOrUpdateShift(parsed.data, userId)).id;
-  } catch (error) {
-    if (error instanceof Error && error.message === SHIFT_OUTSIDE_EVENT) {
-      return { ok: false, error: SHIFT_OUTSIDE_EVENT };
-    }
-    return {
-      ok: false,
-      error: "Die Schicht konnte nicht gespeichert werden. Bitte versuch es noch einmal.",
-    };
-  }
-  updateTag(WORKPLAN_TAG);
-  return { ok: true, id };
+/** Saves the shift form (create or edit), then goes back to planning. */
+export async function saveShift(_prev: FormState, formData: FormData): Promise<FormState> {
+  const result = await saveShiftForm(formData);
+  if ("error" in result) return result;
+  redirect(organisationBackLink(result.eventId, "planen").href);
 }

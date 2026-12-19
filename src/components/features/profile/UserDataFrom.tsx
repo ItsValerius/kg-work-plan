@@ -1,125 +1,121 @@
 "use client";
 
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { useForm } from "@tanstack/react-form";
+import { Suspense, use, useActionState } from "react";
+import { FormErrorAlert, isInvalid } from "@/components/shared/forms";
 import { Button } from "@/components/ui/button";
-import {
-  Form,
-  FormControl,
-  FormDescription,
-  FormField,
-  FormItem,
-  FormLabel,
-  FormMessage,
-} from "@/components/ui/form";
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { AlertCircle, Loader2 } from "lucide-react";
-import { userUpdateSchema } from "@/domains/users/types";
-import { Suspense, use, useEffect } from "react";
-import { useForm, type ControllerRenderProps, type UseFormReturn } from "react-hook-form";
-import { z } from "zod";
+import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
+import { userUpdateSchema } from "@/domains/users/types";
 import { updateProfile } from "@/server/actions/users";
+import type { ActionResult } from "@/lib/validation";
 
-type ProfileValues = z.infer<typeof userUpdateSchema>;
 /** Null while the visitor is signed out; the page redirects them. */
 type ProfileUser = Promise<{ id: string; name: string } | null>;
 
+const SAVE_FAILED = "Dein Profil konnte nicht gespeichert werden. Bitte versuch es noch einmal.";
+const HINT = "Dein Name auf der Website. Lass das Feld leer, wenn er nicht angezeigt werden soll.";
+
 /**
- * The form renders right away; only the name input waits for the session, so the label,
- * hint and button are part of the page's static shell.
+ * The form's `action` calls the server action, so a tap before hydration is replayed once
+ * React loads instead of being lost. The label, hint and button are part of the page's static
+ * shell; only the name input waits for the session.
  */
 export function UserDataForm({ user }: { user: ProfileUser }) {
-  // 1. Define your form.
-  const form = useForm<ProfileValues>({
-    resolver: zodResolver(userUpdateSchema),
-  });
+  // Wraps the server action to add the toasts and catch a failed request.
+  const [state, formAction, pending] = useActionState(
+    async (prev: ActionResult | null, formData: FormData) => {
+      const result = await updateProfile(prev, formData).catch((): ActionResult => ({
+        ok: false,
+        error: SAVE_FAILED,
+      }));
+      if (result.ok) {
+        const name = String(formData.get("name")).trim();
+        toast.success("Name erfolgreich aktualisiert", {
+          description: name
+            ? `Dein Name wurde auf "${name}" geändert.`
+            : "Dein Name wird nicht mehr angezeigt.",
+        });
+      } else if (result.error) {
+        toast.error("Fehler beim Aktualisieren des Namens", { description: result.error });
+      }
+      return result;
+    },
+    null,
+  );
+  // The saved name arrives with the session, so the field sets its own default (below);
+  // an empty form default would win over it.
+  const form = useForm({ defaultValues: {} as { name: string } });
 
-  // 2. Define a submit handler.
-  async function onSubmit(values: z.infer<typeof userUpdateSchema>) {
-    const result = await updateProfile(values).catch(() => ({
-      ok: false as const,
-      error: "Dein Profil konnte nicht gespeichert werden. Bitte versuch es noch einmal.",
-    }));
-    if (!result.ok) {
-      form.setError("root", { message: result.error });
-      toast.error("Fehler beim Aktualisieren des Namens", { description: result.error });
-      return;
-    }
-    toast.success("Name erfolgreich aktualisiert", {
-      description: values.name
-        ? `Dein Name wurde auf "${values.name}" geändert.`
-        : "Dein Name wird nicht mehr angezeigt.",
-    });
-  }
   return (
-    <Form {...form}>
-      {form.formState.errors.root && (
-        <Alert variant="destructive">
-          <AlertCircle className="size-4" />
-          <AlertTitle>Fehler</AlertTitle>
-          <AlertDescription>{form.formState.errors.root.message}</AlertDescription>
-        </Alert>
-      )}
-      <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
-        <FormField
-          control={form.control}
-          name="name"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Name</FormLabel>
-              <FormControl>
-                <NameInput field={field} form={form} user={user} />
-              </FormControl>
-              <FormDescription>
-                Dein Name auf der Website. Lass das Feld leer, wenn er nicht angezeigt werden soll.
-              </FormDescription>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
+    <form action={formAction} className="flex flex-col gap-8">
+      <FormErrorAlert error={state?.ok === false ? state.error : null} />
+      <FieldGroup>
+        <Suspense fallback={<NameField disabled />}>
+          <LoadedName user={user}>
+            {(profile) => (
+              <form.Field
+                name="name"
+                defaultValue={profile.name}
+                validators={{ onBlur: userUpdateSchema.shape.name }}
+              >
+                {(field) => {
+                  const invalid = isInvalid(field);
+                  return (
+                    <NameField
+                      value={field.state.value}
+                      onBlur={field.handleBlur}
+                      onChange={(event) => field.handleChange(event.target.value)}
+                      aria-invalid={invalid || undefined}
+                      error={invalid && <FieldError errors={field.state.meta.errors} />}
+                    />
+                  );
+                }}
+              </form.Field>
+            )}
+          </LoadedName>
+        </Suspense>
+      </FieldGroup>
 
-        <Button type="submit" disabled={form.formState.isSubmitting}>
-          {form.formState.isSubmitting && <Loader2 className="animate-spin" aria-hidden="true" />}
-          {form.formState.isSubmitting ? "Wird gespeichert …" : "Aktualisieren"}
-        </Button>
-      </form>
-    </Form>
+      <Button type="submit" disabled={pending} className="self-start">
+        {pending && <Loader2 className="animate-spin" aria-hidden="true" />}
+        {pending ? "Wird gespeichert …" : "Aktualisieren"}
+      </Button>
+    </form>
   );
 }
 
-type NameInputProps = Omit<React.ComponentProps<"input">, "form"> & {
-  field: ControllerRenderProps<ProfileValues, "name">;
-  form: UseFormReturn<ProfileValues>;
+function NameField({
+  error,
+  ...props
+}: React.ComponentProps<typeof Input> & { error?: React.ReactNode }) {
+  return (
+    <Field data-invalid={props["aria-invalid"] || undefined}>
+      <FieldLabel htmlFor="name">Name</FieldLabel>
+      <Input
+        id="name"
+        name="name"
+        placeholder="Max Mustermann..."
+        maxLength={100}
+        aria-describedby="name-hint"
+        {...props}
+      />
+      <FieldDescription id="name-hint">{HINT}</FieldDescription>
+      {error}
+    </Field>
+  );
+}
+
+function LoadedName({
+  user,
+  children,
+}: {
   user: ProfileUser;
-};
-
-/** Gets FormControl's id and aria props and passes them on to whichever input shows. */
-function NameInput({ field, form, user, ...props }: NameInputProps) {
-  return (
-    <Suspense fallback={<Input placeholder="Max Mustermann..." disabled {...props} />}>
-      <LoadedNameInput field={field} form={form} user={user} {...props} />
-    </Suspense>
-  );
-}
-
-function LoadedNameInput({ field, form, user, ...props }: NameInputProps) {
+  children: (profile: { id: string; name: string }) => React.ReactNode;
+}) {
   const profile = use(user);
-
-  useEffect(() => {
-    if (!profile) return;
-    form.setValue("id", profile.id);
-    form.resetField("name", { defaultValue: profile.name });
-  }, [form, profile]);
-
-  if (!profile) return <Input placeholder="Max Mustermann..." disabled {...props} />;
-  return (
-    <Input
-      placeholder="Max Mustermann..."
-      {...props}
-      {...field}
-      // Until the effect above runs (and in the server HTML) the form has no value yet.
-      value={field.value ?? profile.name}
-    />
-  );
+  if (!profile) return <NameField disabled />;
+  return children(profile);
 }

@@ -473,7 +473,7 @@ Only what depends on the visitor or the data waits. Fixed text (headings, intros
 
 ### Toasts
 
-Sonner at bottom center. White, 1px line border, 5px corner, no shadow and 15px text. The success icon is green and the error icon is error ink. Actions are small primary buttons.
+Sonner at bottom right (full width on phones). White, 1px line border, 5px corner, no shadow and 15px text. The success icon is green and the error icon is error ink. Actions are small primary buttons.
 
 ## Do's and Don'ts
 

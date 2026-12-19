@@ -1,7 +1,5 @@
 "use client";
 
-import React from "react";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -12,25 +10,18 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import {
-  Form,
-  FormControl,
-  FormDescription,
-  FormField,
-  FormItem,
-  FormLabel,
-  FormMessage,
-} from "@/components/ui/form";
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { FormErrorAlert, isInvalid, TextField } from "@/components/shared/forms";
 import { Input } from "@/components/ui/input";
-import { AlertCircle, Loader2, Pencil } from "lucide-react";
-import { useForm } from "react-hook-form";
+import { Loader2, Pencil } from "lucide-react";
+import { useForm } from "@tanstack/react-form";
 import { toast } from "sonner";
-import { zodResolver } from "@hookform/resolvers/zod";
 import { updateGroup } from "@/server/actions/participants";
-import { updateGroupSchema, type UpdateGroupData } from "@/domains/participants/types";
-import { useState, useTransition } from "react";
+import { groupNameSchema, groupSizeSchema } from "@/domains/participants/types";
+import { z } from "zod";
+import { useState } from "react";
 
-const formSchema = updateGroupSchema.omit({ participantId: true });
+const formSchema = z.object({ groupName: groupNameSchema, groupSize: groupSizeSchema });
 
 export function EditGroupDialog({
   participantId,
@@ -44,43 +35,33 @@ export function EditGroupDialog({
   trigger?: React.ReactElement;
 }) {
   const [open, setOpen] = useState(false);
-  const [isPending, startTransition] = useTransition();
+  const [error, setError] = useState<string | null>(null);
 
-  const form = useForm<Omit<UpdateGroupData, "participantId">>({
-    resolver: zodResolver(formSchema),
-    defaultValues: {
-      groupName: currentGroupName || "",
-      groupSize: currentGroupSize,
-    },
-  });
-
-  async function onSubmit(values: Omit<UpdateGroupData, "participantId">) {
-    startTransition(async () => {
+  const form = useForm({
+    defaultValues: { groupName: currentGroupName || "", groupSize: currentGroupSize },
+    validators: { onSubmit: formSchema },
+    onSubmit: async ({ value }) => {
       // A dropped connection still throws.
-      const result = await updateGroup({ participantId, ...values }).catch(() => ({
+      const result = await updateGroup({ participantId, ...value }).catch(() => ({
         ok: false as const,
         error: "Die Gruppe konnte nicht gespeichert werden. Bitte versuche es noch einmal.",
       }));
       if (!result.ok) {
-        form.setError("root", { type: "error", message: result.error });
+        setError(result.error);
         toast.error(result.error);
         return;
       }
       toast.success("Gruppeninformationen erfolgreich aktualisiert");
       setOpen(false);
-      form.reset();
-    });
-  }
+    },
+  });
 
   const handleOpenChange = (newOpen: boolean) => {
-    if (!isPending) {
-      setOpen(newOpen);
-      if (newOpen) {
-        form.reset({
-          groupName: currentGroupName || "",
-          groupSize: currentGroupSize,
-        });
-      }
+    if (form.state.isSubmitting) return;
+    setOpen(newOpen);
+    if (newOpen) {
+      setError(null);
+      form.reset({ groupName: currentGroupName || "", groupSize: currentGroupSize });
     }
   };
 
@@ -103,72 +84,68 @@ export function EditGroupDialog({
             Ändere den Gruppennamen und die Gruppengröße für diese Aufgabe.
           </DialogDescription>
         </DialogHeader>
-        <Form {...form}>
-          {form.formState.errors.root && (
-            <Alert variant="destructive">
-              <AlertCircle className="size-4" />
-              <AlertTitle>Fehler</AlertTitle>
-              <AlertDescription>{form.formState.errors.root.message}</AlertDescription>
-            </Alert>
-          )}
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-            <FormField
-              control={form.control}
-              name="groupName"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Gruppenname</FormLabel>
-                  <FormControl>
-                    <Input
-                      placeholder="Max Mustermann & Freunde..."
-                      {...field}
-                      value={field.value || ""}
-                    />
-                  </FormControl>
-                  <FormDescription>Der Name der Gruppe.</FormDescription>
-                  <FormMessage />
-                </FormItem>
+        <FormErrorAlert error={error} />
+        {/* Opens only after a click, so the page has hydrated: a client submit is enough. */}
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            void form.handleSubmit();
+          }}
+          className="flex flex-col gap-4"
+        >
+          <FieldGroup>
+            <form.Field name="groupName">
+              {(field) => (
+                <TextField
+                  field={field}
+                  label="Gruppenname"
+                  description="Der Name der Gruppe."
+                  placeholder="Max Mustermann & Freunde..."
+                  maxLength={80}
+                />
               )}
-            />
-
-            <FormField
-              control={form.control}
-              name="groupSize"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Gruppengröße</FormLabel>
-                  <FormControl>
-                    <Input
-                      placeholder="1"
-                      type="number"
-                      min="1"
-                      {...field}
-                      onChange={(event) => field.onChange(+event.target.value || 1)}
-                      value={field.value || 1}
-                    />
-                  </FormControl>
-                  <FormDescription>Die Anzahl der Gruppenmitglieder.</FormDescription>
-                  <FormMessage />
-                </FormItem>
+            </form.Field>
+            <form.Field name="groupSize">
+              {(field) => (
+                <Field data-invalid={isInvalid(field) || undefined}>
+                  <FieldLabel htmlFor="groupSize">Gruppengröße</FieldLabel>
+                  <Input
+                    id="groupSize"
+                    name="groupSize"
+                    type="number"
+                    min={1}
+                    max={99}
+                    placeholder="1"
+                    value={field.state.value}
+                    onBlur={field.handleBlur}
+                    onChange={(event) => field.handleChange(+event.target.value || 1)}
+                    aria-invalid={isInvalid(field) || undefined}
+                  />
+                  <FieldDescription>Die Anzahl der Gruppenmitglieder.</FieldDescription>
+                  {isInvalid(field) && <FieldError errors={field.state.meta.errors} />}
+                </Field>
               )}
-            />
-
-            <DialogFooter>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setOpen(false)}
-                disabled={isPending}
-              >
-                Abbrechen
-              </Button>
-              <Button type="submit" disabled={isPending}>
-                {isPending && <Loader2 className="animate-spin" aria-hidden="true" />}
-                {isPending ? "Wird gespeichert …" : "Speichern"}
-              </Button>
-            </DialogFooter>
-          </form>
-        </Form>
+            </form.Field>
+          </FieldGroup>
+          <form.Subscribe selector={(state) => state.isSubmitting}>
+            {(isPending) => (
+              <DialogFooter>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setOpen(false)}
+                  disabled={isPending}
+                >
+                  Abbrechen
+                </Button>
+                <Button type="submit" disabled={isPending}>
+                  {isPending && <Loader2 className="animate-spin" aria-hidden="true" />}
+                  {isPending ? "Wird gespeichert …" : "Speichern"}
+                </Button>
+              </DialogFooter>
+            )}
+          </form.Subscribe>
+        </form>
       </DialogContent>
     </Dialog>
   );

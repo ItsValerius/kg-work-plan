@@ -1,17 +1,17 @@
 import { tasks } from "@/db/schema";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
-import { idSchema } from "@/lib/validation";
+import { clockTimeSchema, idSchema, optionalIdSchema } from "@/lib/validation";
+import { berlinTimeFrom } from "@/lib/datetime";
 
 export type Task = typeof tasks.$inferSelect;
 
-// Shared by the full form and the quick-add row, so both accept the same input.
-const taskNameSchema = z
+export const taskNameSchema = z
   .string()
   .trim()
   .min(1, "Bitte gib der Aufgabe einen Namen.")
   .max(120, "Der Name ist zu lang (höchstens 120 Zeichen).");
-const requiredParticipantsSchema = z.coerce
+export const requiredParticipantsSchema = z.coerce
   .number<number>()
   .int("Bitte gib eine ganze Zahl an.")
   .min(1, "Es muss mindestens eine Person gebraucht werden.")
@@ -34,9 +34,23 @@ export const taskSchema = createInsertSchema(tasks).extend({
 
 export type TaskInput = z.infer<typeof taskSchema>;
 
-export const quickAddTaskSchema = z.object({
-  shiftId: idSchema,
-  name: taskNameSchema,
-  startTime: z.coerce.date<Date>({ error: "Bitte gib eine gültige Uhrzeit an." }),
-  requiredParticipants: requiredParticipantsSchema,
-});
+/**
+ * What the task form posts: a clock time, placed on the shift's day (or the next, at night).
+ * eventId only picks where to go after saving. Checked by taskSchema afterwards.
+ */
+export const taskFormSchema = z
+  .object({
+    id: optionalIdSchema,
+    eventId: idSchema,
+    shiftId: idSchema,
+    shiftStart: z.coerce.date<Date>(),
+    name: z.string(),
+    // The quick-add row has no description field.
+    description: z.string().default(""),
+    start: clockTimeSchema,
+    requiredParticipants: z.string(),
+  })
+  .transform(({ start, shiftStart, ...task }) => ({
+    ...task,
+    startTime: berlinTimeFrom(shiftStart, start),
+  }));
