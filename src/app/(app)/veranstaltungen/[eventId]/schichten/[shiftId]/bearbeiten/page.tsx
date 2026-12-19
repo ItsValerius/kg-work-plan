@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 
 const EditShiftPage = async (props: { params: Promise<{ eventId: string; shiftId: string }> }) => {
   const params = await props.params;
-  // Sign-in first: it waits for the request, so the queries never run while prerendering.
+  // Sign-in first, so signed-out visitors are redirected before any query runs.
   await requireAdminUserId();
   const [event, shift] = await Promise.all([
     getEventById(params.eventId),

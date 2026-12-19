@@ -1,6 +1,7 @@
 import { betterAuth } from "better-auth";
 import { createAuthMiddleware } from "better-auth/api";
 import { magicLink } from "better-auth/plugins/magic-link";
+import { nextCookies } from "better-auth/next-js";
 import { jwt } from "better-auth/plugins";
 import { mcp } from "@better-auth/mcp";
 import { cimd } from "@better-auth/cimd";
@@ -128,6 +129,9 @@ export const auth = betterAuth({
         }
       },
     }),
+    // Applies Better Auth's Set-Cookie headers through next/headers in server actions
+    // (sign-out); must stay last.
+    nextCookies(),
   ],
   hooks: {
     // CLI agents (Claude Code, Codex) register http://localhost callbacks without an

@@ -16,7 +16,7 @@ const EditTaskPage = async (props: {
   params: Promise<{ eventId: string; shiftId: string; taskId: string }>;
 }) => {
   const params = await props.params;
-  // Sign-in first: it waits for the request, so the queries never run while prerendering.
+  // Sign-in first, so signed-out visitors are redirected before any query runs.
   await requireAdminUserId();
   const [event, shift, task] = await Promise.all([
     getEventById(params.eventId),

@@ -15,7 +15,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { LogOut, Loader2 } from "lucide-react";
-import { authClient } from "@/lib/auth/client";
+import { signOut } from "@/server/actions/session";
 
 interface LogoutButtonProps {
   showText?: boolean;
@@ -29,17 +29,13 @@ export function LogoutButton({ showText = false, variant = "ghost" }: LogoutButt
 
   const handleSignOut = async () => {
     startTransition(async () => {
-      try {
-        await authClient.signOut();
-        setOpen(false);
-        // Navigate to home page - router.push will trigger a fresh server-side fetch
-        router.push("/");
-      } catch (error) {
-        console.error("Sign out error:", error);
-        // Still redirect even if there's an error
-        setOpen(false);
-        router.push("/");
-      }
+      // A server action: deleting the session cookies there also clears the browser's cached
+      // signed-in pages. Its own re-render still sees the old cookie header, so refresh the
+      // whole tree (header included) in a new request before navigating.
+      await signOut().catch((error: unknown) => console.error("Sign out error:", error));
+      setOpen(false);
+      router.refresh();
+      router.push("/");
     });
   };
 

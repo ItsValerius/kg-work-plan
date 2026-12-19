@@ -1,23 +1,26 @@
 import { auth } from "@/lib/auth/auth";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { cache } from "react";
-import { connection } from "next/server";
+import { cacheLife, io } from "next/cache";
 import type { User } from "@/domains/users/types";
 import { isAdminRole } from "./roles";
 
 /**
- * Get the current user session. Deduplicated per request, so layouts, pages and
- * helpers can all ask without extra database round trips.
+ * Get the current user session, for rendering. "use cache: private" keeps it in this browser
+ * only (never in a shared server cache) and reuses it within a request, so layouts, pages and
+ * helpers can all ask without extra round trips. Its 5-minute stale time puts session UI
+ * (navigation, profile name) into the App Shell a link prefetches, so it is there on
+ * navigation instead of streaming in. That matches the cookie cache's own 5 minutes. Sign-in
+ * loads a fresh page, and sign-out deletes the cookies in a server action, which clears the
+ * browser's copy.
  */
-export const getSession = cache(async () => {
-  // Better Auth checks expiry against the clock, so the lookup must wait for a real
-  // request instead of running in a per-visitor prerender.
-  await connection();
+export async function getSession() {
+  "use cache: private";
+  cacheLife("minutes");
   return auth.api.getSession({
     headers: await headers(),
   });
-});
+}
 
 /**
  * The session straight from the database, skipping the cookie cache. Server actions and
@@ -35,9 +38,12 @@ async function getFreshSession() {
  * without a session means the state is unknown rather than signed out.
  */
 export async function hasSessionCookie(): Promise<boolean> {
-  return (await cookies())
-    .getAll()
-    .some((cookie) => cookie.name.endsWith("better-auth.session_token"));
+  return (
+    (await cookies())
+      .getAll()
+      // Emptied by sign-out: a server action that deletes it re-renders with an empty value.
+      .some((cookie) => cookie.name.endsWith("better-auth.session_token") && cookie.value)
+  );
 }
 
 /**
@@ -74,6 +80,8 @@ export async function isAdmin(): Promise<boolean> {
 
 /**
  * Get the authenticated user for a page; sends signed-out visitors to the sign-in page.
+ * What follows renders at request time: guarded pages read the database uncached and use
+ * the clock, which prerendering must not do.
  */
 export async function getAuthenticatedUser(callbackUrl?: string): Promise<User> {
   const session = await getSession();
@@ -82,6 +90,7 @@ export async function getAuthenticatedUser(callbackUrl?: string): Promise<User> 
       callbackUrl ? `/anmelden?callbackUrl=${encodeURIComponent(callbackUrl)}` : "/anmelden",
     );
   }
+  await io();
 
   // Better Auth leaves unset optional fields undefined; the app's User type uses null.
   const { user } = session;

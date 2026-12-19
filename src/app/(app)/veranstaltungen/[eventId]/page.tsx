@@ -10,6 +10,7 @@ import { ArrowLeft } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { io } from "next/cache";
 
 interface EventPageProps {
   params: Promise<{ eventId: string }>;
@@ -33,6 +34,8 @@ export default async function EventPage(props: EventPageProps) {
   if (!event) {
     notFound();
   }
+  // Dates show the year only when it differs from today's, so render at request time.
+  await io();
 
   const viewerId = session?.user?.id ?? null;
   const spots = eventSpots(event);
